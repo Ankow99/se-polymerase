@@ -1,6 +1,6 @@
 # ==========================================
 # Polymerase Charmed OpenStack Release Preset
-# Release: jammy (22.04) - OpenStack yoga
+# Series: jammy (22.04) | OpenStack: yoga
 # ==========================================
 # Usage:
 #   Unattended:  ./synth OpenStack/openstack.yaml -y -c ./templates/jammy-yoga.yaml
@@ -10,12 +10,17 @@
 # ==========================================
 
 repro_name: "jammy-yoga"
+vm_image: "ubuntu:22.04"
+lxd_channel: "5.21/stable"
+maas_channel: "3.7/stable"
+maas_images: "jammy"
+juju_channel: "3.6/stable"
+juju_base: "ubuntu@22.04"
 openstack_channel: "yoga/stable"
+os_base_flavor: "jammy"
 ceph_channel: "quincy/stable"
 ovn_channel: "22.03/stable"
 mysql_channel: "8.0/stable"
 rabbitmq_channel: "3.9/stable"
 vault_channel: "1.8/stable"
-maas_images: "jammy"
-os_base_flavor: "jammy"
-juju_base: "ubuntu@22.04"
+

@@ -1,6 +1,6 @@
 # ==========================================
 # Polymerase Charmed OpenStack Release Preset
-# Release: jammy (22.04) - OpenStack zed
+# Series: jammy (22.04) | OpenStack: zed
 # ==========================================
 # Usage:
 #   Unattended:  ./synth OpenStack/openstack.yaml -y -c ./templates/jammy-zed.yaml
@@ -10,12 +10,17 @@
 # ==========================================
 
 repro_name: "jammy-zed"
+vm_image: "ubuntu:22.04"
+lxd_channel: "5.21/stable"
+maas_channel: "3.7/stable"
+maas_images: "jammy"
+juju_channel: "3.6/stable"
+juju_base: "ubuntu@22.04"
 openstack_channel: "zed/stable"
+os_base_flavor: "jammy"
 ceph_channel: "quincy/stable"
 ovn_channel: "22.09/stable"
 mysql_channel: "8.0/stable"
 rabbitmq_channel: "3.9/stable"
 vault_channel: "1.8/stable"
-maas_images: "jammy"
-os_base_flavor: "jammy"
-juju_base: "ubuntu@22.04"
+

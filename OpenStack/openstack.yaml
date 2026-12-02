@@ -301,13 +301,13 @@ apt:
 
 snap:
   commands:
-  - snap install lxd --channel={{ lxd_channel }}
+    - snap install lxd --channel={{ lxd_channel }}
 {% if maas_snap %}
-  - snap install maas --channel={{ maas_channel }}
+    - snap install maas --channel={{ maas_channel }}
 {% endif %}
-  - snap install juju --channel={{ juju_channel }}
-  - snap install vault --channel={{ vault_channel }}
-  - snap install openstackclients
+    - snap install juju --channel={{ juju_channel }}
+    - snap install vault --channel={{ vault_channel }}
+    - snap install openstackclients
 
 package_update: {{ 'true' if update_n_upgrade else 'false' }}
 package_upgrade: {{ 'true' if update_n_upgrade else 'false' }}
@@ -554,6 +554,157 @@ write_files:
   encoding: b64
   content: {{ lxd_key_b64 }}
 {% endif %}
+
+# ==========================================
+# START OF HELPER SCRIPTS
+# ==========================================
+
+# Juju 2.9 / 3.x Compatibility Wrapper
+- path: /usr/local/bin/juju-compat
+  permissions: '0755'
+  content: |
+    #!/bin/bash
+    set -euo pipefail
+    
+    JUJU_MAJOR=$(juju version | cut -d. -f1)
+    SUBCMD="$1"
+    shift
+    
+    # Helper to map ubuntu@XX.XX -> codename for Juju 2.9
+    series_from_base() {
+        case "$1" in
+            ubuntu@16.04) echo "xenial"   ;;
+            ubuntu@18.04) echo "bionic"   ;;
+            ubuntu@20.04) echo "focal"    ;;
+            ubuntu@22.04) echo "jammy"    ;;
+            ubuntu@22.10) echo "kinetic"  ;;
+            ubuntu@23.04) echo "lunar"    ;;
+            ubuntu@23.10) echo "mantic"   ;;
+            ubuntu@24.04) echo "noble"    ;;
+            ubuntu@24.10) echo "oracular" ;;
+            ubuntu@25.04) echo "plucky"   ;;
+            ubuntu@25.10) echo "questing" ;;
+            ubuntu@26.04) echo "resolute" ;;
+        esac
+    }
+    
+    case "$SUBCMD" in
+        bootstrap)
+            # Usage: juju-compat bootstrap <juju_base> <extra_args...>
+            BASE="$1"; shift
+            if [ "$JUJU_MAJOR" -eq 2 ]; then
+                exec juju bootstrap --bootstrap-series="$(series_from_base "$BASE")" "$@"
+            else
+                exec juju bootstrap --bootstrap-base="$BASE" "$@"
+            fi
+            ;;
+        
+        add-model)
+            # Usage: juju-compat add-model <juju_base> <model_name>
+            BASE="$1"; MODEL="$2"
+            if [ "$JUJU_MAJOR" -eq 2 ]; then
+                exec juju add-model --config default-series="$(series_from_base "$BASE")" "$MODEL"
+            else
+                exec juju add-model --config default-base="$BASE" "$MODEL"
+            fi
+            ;;
+        
+        integrate)
+            # Usage: juju-compat integrate <ep1> <ep2>
+            if [ "$JUJU_MAJOR" -eq 2 ]; then
+                exec juju relate "$@"
+            else
+                exec juju integrate "$@"
+            fi
+            ;;
+        
+        run)
+            # Usage: juju-compat run <unit> <action_name> [params...]
+            UNIT="$1"; ACTION="$2"; shift 2
+            if [ "$JUJU_MAJOR" -eq 2 ]; then
+                exec juju run-action --wait "$UNIT" "$ACTION" "$@"
+            else
+                exec juju run "$UNIT" "$ACTION" "$@"
+            fi
+            ;;
+        
+        exec)
+            # Usage: juju-compat exec <--unit X | --application Y> <shell_command>
+            TARGET_FLAG="$1"; TARGET_VAL="$2"; shift 2
+            if [ "$JUJU_MAJOR" -eq 2 ]; then
+                exec juju run "$TARGET_FLAG" "$TARGET_VAL" "$@"
+            else
+                exec juju exec "$TARGET_FLAG" "$TARGET_VAL" -- "$@"
+            fi
+            ;;
+        
+        wait-machine)
+            # Usage: juju-compat wait-machine <machine_id> <timeout> <model_name>
+            MACH="$1"; TIMEOUT="$2"; MODEL="$3"
+            if [ "$JUJU_MAJOR" -ge 3 ]; then
+                exec juju wait-for machine "$MACH" -m "$MODEL" --timeout="$TIMEOUT" --query='life=="alive" && status=="started"'
+            else
+                exec timeout "$TIMEOUT" bash -c '
+                    until juju status -m "$2" --format=json 2>/dev/null | jq -e --arg m "$1" '\''
+                        .machines[$m]["juju-status"].current == "started"
+                    '\'' >/dev/null; do
+                        sleep 10
+                    done
+                ' _ "$MACH" "$MODEL"
+            fi
+            ;;
+        
+        wait-app)
+            # Usage: juju-compat wait-app <app_name> <expected_status> <timeout> [expected_units]
+            APP="$1"; EXP_STATUS="$2"; TIMEOUT="$3"
+            if [ "$JUJU_MAJOR" -ge 3 ]; then
+                if [ $# -eq 4 ]; then
+                    exec juju wait-for application "$APP" --timeout="$TIMEOUT" --query="life==\"alive\" && status==\"$EXP_STATUS\" && len(units) == $4"
+                else
+                    exec juju wait-for application "$APP" --timeout="$TIMEOUT" --query="life==\"alive\" && status==\"$EXP_STATUS\""
+                fi
+            else
+                if [ $# -eq 4 ]; then
+                    exec timeout "$TIMEOUT" bash -c '
+                        until juju status "$1" --format=json 2>/dev/null | jq -e --arg a "$1" --arg s "$2" --argjson u "$3" '\''
+                            .applications[$a]["application-status"].current == $s and
+                            ((.applications[$a].units | length) + ([.applications[].units // empty | .[].subordinates // empty | keys[] | select(startswith($a + "/"))] | length)) == $u
+                        '\'' >/dev/null; do
+                            sleep 10
+                        done
+                    ' _ "$APP" "$EXP_STATUS" "$4"
+                else
+                    exec timeout "$TIMEOUT" bash -c '
+                        until juju status "$1" --format=json 2>/dev/null | jq -e --arg a "$1" --arg s "$2" '\''
+                            .applications[$a]["application-status"].current == $s
+                        '\'' >/dev/null; do
+                            sleep 10
+                        done
+                    ' _ "$APP" "$EXP_STATUS"
+                fi
+            fi
+            ;;
+        
+        wait-model)
+            # Usage: juju-compat wait-model <model_name> <timeout>
+            MODEL="$1"; TIMEOUT="$2"
+            if [ "$JUJU_MAJOR" -ge 3 ]; then
+                exec juju wait-for model "$MODEL" --timeout="$TIMEOUT" --query='life=="alive" && status=="available" && forEach(applications, app => app.status == "active")'
+            else
+                exec timeout "$TIMEOUT" bash -c '
+                    until juju status -m "$1" --format=json 2>/dev/null | jq -e '\''
+                        (.applications | length) > 0 and ([.applications[]["application-status"].current == "active"] | all)
+                    '\'' >/dev/null; do
+                        sleep 15
+                    done
+                ' _ "$MODEL"
+            fi
+            ;;
+    esac
+
+# ==========================================
+# END OF HELPER SCRIPTS
+# ==========================================
 
 # ==========================================
 # START OF AUTOMATION SCRIPTS (00 to 28)
@@ -1423,7 +1574,7 @@ write_files:
     # Bootstrap Juju controller
     echo -e "\n${BYELLOW}-------- Bootstrapping Juju Controller... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju bootstrap --bootstrap-base={{ juju_base }} --constraints tags=juju-controller maas juju-controller
+    $RUN_AS_LOGIN juju-compat bootstrap {{ juju_base }} --constraints tags=juju-controller maas juju-controller
     
     # Enable Juju HA if JUJU_HA > 1
     if [ {{ juju_ha }} -gt 1 ]; then
@@ -1433,7 +1584,7 @@ write_files:
         
         echo -e "\n${BYELLOW}-------- Waiting for Juju HA controllers to provision... --------${NC}\n"
         for i in $(seq 1 $(({{ juju_ha }} - 1))); do
-            $RUN_AS_LOGIN juju wait-for machine $i -m controller --timeout=20m --query="life==\"alive\" && status==\"started\""
+            $RUN_AS_LOGIN juju-compat wait-machine $i {{ timeout }} controller
         done
     fi
 
@@ -1452,7 +1603,7 @@ write_files:
     # Create Juju Model
     echo -e "\n${BYELLOW}-------- Creating '{{ custom_juju_models.split()[0] }}' Model... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju add-model --config default-base={{ juju_base }} {{ custom_juju_models.split()[0] }}
+    $RUN_AS_LOGIN juju-compat add-model {{ juju_base }} {{ custom_juju_models.split()[0] }}
     
     echo -e "\n${BYELLOW}-------- Deploying Juju Machines... --------${NC}\n"
     
@@ -1463,7 +1614,7 @@ write_files:
     
     TOTAL_MACHINES=$(({{ node_ha }} - 1))
     for i in $(seq 0 $TOTAL_MACHINES); do
-        $RUN_AS_LOGIN juju wait-for machine $i --timeout=20m --query="life==\"alive\" && status==\"started\""
+        $RUN_AS_LOGIN juju-compat wait-machine $i {{ timeout }} {{ custom_juju_models.split()[0] }}
     done
 
 - path: /usr/local/bin/14-juju-deploy-ceph-osd
@@ -1503,7 +1654,7 @@ write_files:
     # Wait for Ceph OSD to be deployed
     echo -e "\n${BYELLOW}-------- Waiting for Ceph OSD to be deployed... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application ceph-osd --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\" && len(units) == {{ node_ha }}"
+    $RUN_AS_LOGIN juju-compat wait-app ceph-osd blocked {{ timeout }} {{ node_ha }}
 
 - path: /usr/local/bin/15-juju-deploy-nova-compute
   permissions: '0755'
@@ -1545,7 +1696,7 @@ write_files:
     # Wait for Nova Compute to be deployed
     echo -e "\n${BYELLOW}-------- Waiting for Nova Compute to be deployed... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application nova-compute --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\" && len(units) == $NOVA_UNITS"
+    $RUN_AS_LOGIN juju-compat wait-app nova-compute blocked {{ timeout }} $NOVA_UNITS
 
 - path: /usr/local/bin/16-juju-deploy-mysql
   permissions: '0755'
@@ -1566,7 +1717,7 @@ write_files:
     # Wait for MySQL InnoDB Cluster to be ready
     echo -e "\n${BYELLOW}-------- Waiting for MySQL InnoDB Cluster to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application mysql-innodb-cluster --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\" && len(units) == 3"
+    $RUN_AS_LOGIN juju-compat wait-app mysql-innodb-cluster active {{ timeout }} 3
 
 - path: /usr/local/bin/17-juju-deploy-vault
   permissions: '0755'
@@ -1588,20 +1739,20 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Vault to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router vault-mysql-router
-    $RUN_AS_LOGIN juju integrate vault-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate vault-mysql-router:shared-db vault:shared-db
+    $RUN_AS_LOGIN juju-compat integrate vault-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate vault-mysql-router:shared-db vault:shared-db
     
     # Wait for Vault to be deployed
     echo -e "\n${BYELLOW}-------- Waiting for Vault to be deployed... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application vault --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\""
-    $RUN_AS_LOGIN juju wait-for application vault-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app vault blocked {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app vault-mysql-router active {{ timeout }}
     
     # Perform Vault initialization
     echo -e "\n${BYELLOW}-------- Initializing Vault... --------${NC}\n"
     
     sleep 60
-    $RUN_AS_LOGIN juju exec --unit vault/leader "VAULT_ADDR='http://127.0.0.1:8200' vault operator init -key-shares=1 -key-threshold=1 -format=json" > /home/{{ sys_user }}/vault-init.json
+    $RUN_AS_LOGIN juju-compat exec --unit vault/leader "VAULT_ADDR='http://127.0.0.1:8200' vault operator init -key-shares=1 -key-threshold=1 -format=json" > /home/{{ sys_user }}/vault-init.json
     
     chown {{ sys_user }}:{{ sys_user }} /home/{{ sys_user }}/vault-init.json
     chmod 600 /home/{{ sys_user }}/vault-init.json
@@ -1615,23 +1766,23 @@ write_files:
     # Unsealing Vault
     echo -e "\n${BYELLOW}-------- Unsealing Vault... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju exec --application vault "VAULT_ADDR='http://127.0.0.1:8200' vault operator unseal $UNSEAL_KEY"
+    $RUN_AS_LOGIN juju-compat exec --application vault "VAULT_ADDR='http://127.0.0.1:8200' vault operator unseal $UNSEAL_KEY"
     
     # Authorize Vault
     echo -e "\n${BYELLOW}-------- Authorizing Vault... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju run vault/leader authorize-charm token="$ROOT_TOKEN"
+    $RUN_AS_LOGIN juju-compat run vault/leader authorize-charm token="$ROOT_TOKEN"
     
     # Have Vault generate a self-signed root CA certificate
     echo -e "\n${BYELLOW}-------- Generating Self-signed root CA certificate... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju run vault/leader generate-root-ca
-    $RUN_AS_LOGIN juju integrate mysql-innodb-cluster:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat run vault/leader generate-root-ca
+    $RUN_AS_LOGIN juju-compat integrate mysql-innodb-cluster:certificates vault:certificates
     
     # Wait for Vault to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Vault to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application vault --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app vault active {{ timeout }}
 
 - path: /usr/local/bin/18-juju-deploy-neutron
   permissions: '0755'
@@ -1670,42 +1821,42 @@ write_files:
     # Wait for OVN Central to be deployed
     echo -e "\n${BYELLOW}-------- Waiting for OVN Central to be deployed... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application ovn-central --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\" && len(units) == 3"
+    $RUN_AS_LOGIN juju-compat wait-app ovn-central blocked {{ timeout }} 3
     
     # Integrate Neutron API with OVN
     echo -e "\n${BYELLOW}-------- Integrate Neutron API with OVN... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate neutron-api-plugin-ovn:neutron-plugin neutron-api:neutron-plugin-api-subordinate
-    $RUN_AS_LOGIN juju integrate neutron-api-plugin-ovn:ovsdb-cms ovn-central:ovsdb-cms
-    $RUN_AS_LOGIN juju integrate ovn-chassis:ovsdb ovn-central:ovsdb
+    $RUN_AS_LOGIN juju-compat integrate neutron-api-plugin-ovn:neutron-plugin neutron-api:neutron-plugin-api-subordinate
+    $RUN_AS_LOGIN juju-compat integrate neutron-api-plugin-ovn:ovsdb-cms ovn-central:ovsdb-cms
+    $RUN_AS_LOGIN juju-compat integrate ovn-chassis:ovsdb ovn-central:ovsdb
     
     # Integrate OVN with Nova Compute
     echo -e "\n${BYELLOW}-------- Integrate OVN with Nova Compute... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate ovn-chassis:nova-compute nova-compute:neutron-plugin
+    $RUN_AS_LOGIN juju-compat integrate ovn-chassis:nova-compute nova-compute:neutron-plugin
     
     # Integrate Certificates
     echo -e "\n${BYELLOW}-------- Integrate Certificates... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate neutron-api:certificates vault:certificates
-    $RUN_AS_LOGIN juju integrate neutron-api-plugin-ovn:certificates vault:certificates
-    $RUN_AS_LOGIN juju integrate ovn-central:certificates vault:certificates
-    $RUN_AS_LOGIN juju integrate ovn-chassis:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate neutron-api:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate neutron-api-plugin-ovn:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate ovn-central:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate ovn-chassis:certificates vault:certificates
     
     # Join Neutron API to the cloud database
     echo -e "\n${BYELLOW}-------- Joining Neutron API to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router neutron-api-mysql-router
-    $RUN_AS_LOGIN juju integrate neutron-api-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate neutron-api-mysql-router:shared-db neutron-api:shared-db
+    $RUN_AS_LOGIN juju-compat integrate neutron-api-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate neutron-api-mysql-router:shared-db neutron-api:shared-db
     
     # Wait for OVN Central & Chassis to be ready
     echo -e "\n${BYELLOW}-------- Waiting for OVN Central & Chassis to be ready... --------${NC}\n"
     
     NOVA_UNITS={{ (node_ha - 1) if node_ha >= 4 else node_ha }}
-    $RUN_AS_LOGIN juju wait-for application ovn-central --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\" && len(units) == 3"
-    $RUN_AS_LOGIN juju wait-for application ovn-chassis --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\" && len(units) == $NOVA_UNITS"
-    $RUN_AS_LOGIN juju wait-for application neutron-api-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app ovn-central active {{ timeout }} 3
+    $RUN_AS_LOGIN juju-compat wait-app ovn-chassis active {{ timeout }} $NOVA_UNITS
+    $RUN_AS_LOGIN juju-compat wait-app neutron-api-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/19-juju-deploy-keystone
   permissions: '0755'
@@ -1727,20 +1878,20 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Keystone to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router keystone-mysql-router
-    $RUN_AS_LOGIN juju integrate keystone-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate keystone-mysql-router:shared-db keystone:shared-db
+    $RUN_AS_LOGIN juju-compat integrate keystone-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate keystone-mysql-router:shared-db keystone:shared-db
     
     # Integrate Keystone with Vault and Neutron API
     echo -e "\n${BYELLOW}-------- Integrate Keystone with Vault and Neutron API... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate keystone:identity-service neutron-api:identity-service
-    $RUN_AS_LOGIN juju integrate keystone:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate keystone:identity-service neutron-api:identity-service
+    $RUN_AS_LOGIN juju-compat integrate keystone:certificates vault:certificates
     
     # Wait for Keystone to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Keystone to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application keystone --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\""
-    $RUN_AS_LOGIN juju wait-for application keystone-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app keystone blocked {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app keystone-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/20-juju-deploy-rabbitmq
   permissions: '0755'
@@ -1761,13 +1912,13 @@ write_files:
     # Integrate RabbitMQ with Nova Compute and Neutron API
     echo -e "\n${BYELLOW}-------- Integrate RabbitMQ with Nova Compute and Neutron API... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate rabbitmq-server:amqp neutron-api:amqp
-    $RUN_AS_LOGIN juju integrate rabbitmq-server:amqp nova-compute:amqp
+    $RUN_AS_LOGIN juju-compat integrate rabbitmq-server:amqp neutron-api:amqp
+    $RUN_AS_LOGIN juju-compat integrate rabbitmq-server:amqp nova-compute:amqp
     
     # Wait for RabbitMQ to be ready
     echo -e "\n${BYELLOW}-------- Waiting for RabbitMQ to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application rabbitmq-server --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app rabbitmq-server active {{ timeout }}
 
 - path: /usr/local/bin/21-juju-deploy-ncc
   permissions: '0755'
@@ -1798,23 +1949,23 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Nova Cloud Controller to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router ncc-mysql-router
-    $RUN_AS_LOGIN juju integrate ncc-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate ncc-mysql-router:shared-db nova-cloud-controller:shared-db
+    $RUN_AS_LOGIN juju-compat integrate ncc-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate ncc-mysql-router:shared-db nova-cloud-controller:shared-db
     
     # Integrate Nova Cloud Controller
     echo -e "\n${BYELLOW}-------- Integrate Nova Cloud Controller... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate nova-cloud-controller:identity-service keystone:identity-service
-    $RUN_AS_LOGIN juju integrate nova-cloud-controller:amqp rabbitmq-server:amqp
-    $RUN_AS_LOGIN juju integrate nova-cloud-controller:neutron-api neutron-api:neutron-api
-    $RUN_AS_LOGIN juju integrate nova-cloud-controller:cloud-compute nova-compute:cloud-compute
-    $RUN_AS_LOGIN juju integrate nova-cloud-controller:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate nova-cloud-controller:identity-service keystone:identity-service
+    $RUN_AS_LOGIN juju-compat integrate nova-cloud-controller:amqp rabbitmq-server:amqp
+    $RUN_AS_LOGIN juju-compat integrate nova-cloud-controller:neutron-api neutron-api:neutron-api
+    $RUN_AS_LOGIN juju-compat integrate nova-cloud-controller:cloud-compute nova-compute:cloud-compute
+    $RUN_AS_LOGIN juju-compat integrate nova-cloud-controller:certificates vault:certificates
     
     # Wait for Nova Cloud Controller to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Nova Cloud Controller to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application nova-cloud-controller --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\""
-    $RUN_AS_LOGIN juju wait-for application ncc-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app nova-cloud-controller blocked {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app ncc-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/22-juju-deploy-placement
   permissions: '0755'
@@ -1836,21 +1987,21 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Placement to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router placement-mysql-router
-    $RUN_AS_LOGIN juju integrate placement-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate placement-mysql-router:shared-db placement:shared-db
+    $RUN_AS_LOGIN juju-compat integrate placement-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate placement-mysql-router:shared-db placement:shared-db
     
     # Integrate Placement
     echo -e "\n${BYELLOW}-------- Integrate Placement... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate placement:identity-service keystone:identity-service
-    $RUN_AS_LOGIN juju integrate placement:placement nova-cloud-controller:placement
-    $RUN_AS_LOGIN juju integrate placement:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate placement:identity-service keystone:identity-service
+    $RUN_AS_LOGIN juju-compat integrate placement:placement nova-cloud-controller:placement
+    $RUN_AS_LOGIN juju-compat integrate placement:certificates vault:certificates
     
     # Wait for Placement to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Placement to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application placement --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\""
-    $RUN_AS_LOGIN juju wait-for application placement-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app placement blocked {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app placement-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/23-juju-deploy-dashboard
   permissions: '0755'
@@ -1872,20 +2023,20 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining OpenStack Dashboard to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router dashboard-mysql-router
-    $RUN_AS_LOGIN juju integrate dashboard-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate dashboard-mysql-router:shared-db openstack-dashboard:shared-db
+    $RUN_AS_LOGIN juju-compat integrate dashboard-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate dashboard-mysql-router:shared-db openstack-dashboard:shared-db
     
     # Integrate OpenStack Dashboard
     echo -e "\n${BYELLOW}-------- Integrate OpenStack Dashboard... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate openstack-dashboard:identity-service keystone:identity-service
-    $RUN_AS_LOGIN juju integrate openstack-dashboard:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate openstack-dashboard:identity-service keystone:identity-service
+    $RUN_AS_LOGIN juju-compat integrate openstack-dashboard:certificates vault:certificates
     
     # Wait for OpenStack Dashboard to be ready
     echo -e "\n${BYELLOW}-------- Waiting for OpenStack Dashboard to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application openstack-dashboard --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
-    $RUN_AS_LOGIN juju wait-for application dashboard-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app openstack-dashboard active {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app dashboard-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/24-juju-deploy-glance
   permissions: '0755'
@@ -1907,22 +2058,22 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Glance to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router glance-mysql-router
-    $RUN_AS_LOGIN juju integrate glance-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate glance-mysql-router:shared-db glance:shared-db
+    $RUN_AS_LOGIN juju-compat integrate glance-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate glance-mysql-router:shared-db glance:shared-db
     
     # Integrate Glance
     echo -e "\n${BYELLOW}-------- Integrate Glance... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate glance:image-service nova-cloud-controller:image-service
-    $RUN_AS_LOGIN juju integrate glance:image-service nova-compute:image-service
-    $RUN_AS_LOGIN juju integrate glance:identity-service keystone:identity-service
-    $RUN_AS_LOGIN juju integrate glance:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate glance:image-service nova-cloud-controller:image-service
+    $RUN_AS_LOGIN juju-compat integrate glance:image-service nova-compute:image-service
+    $RUN_AS_LOGIN juju-compat integrate glance:identity-service keystone:identity-service
+    $RUN_AS_LOGIN juju-compat integrate glance:certificates vault:certificates
     
     # Wait for Glance to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Glance to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application glance --timeout={{ timeout }} --query="life==\"alive\" && status==\"waiting\""
-    $RUN_AS_LOGIN juju wait-for application glance-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app glance waiting {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app glance-mysql-router active {{ timeout }}
 
 - path: /usr/local/bin/25-juju-deploy-ceph-mon
   permissions: '0755'
@@ -1954,9 +2105,9 @@ write_files:
     # Integrate Ceph Monitor
     echo -e "\n${BYELLOW}-------- Integrate Ceph Monitor... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate ceph-mon:osd ceph-osd:mon
-    $RUN_AS_LOGIN juju integrate ceph-mon:client nova-compute:ceph
-    $RUN_AS_LOGIN juju integrate ceph-mon:client glance:ceph
+    $RUN_AS_LOGIN juju-compat integrate ceph-mon:osd ceph-osd:mon
+    $RUN_AS_LOGIN juju-compat integrate ceph-mon:client nova-compute:ceph
+    $RUN_AS_LOGIN juju-compat integrate ceph-mon:client glance:ceph
     
     # Set Ceph as the storage backend for Nova non-bootable disk images
     $RUN_AS_LOGIN juju config nova-compute libvirt-image-backend=rbd
@@ -1964,7 +2115,7 @@ write_files:
     # Wait for Ceph Monitor to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Ceph Monitor to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application ceph-mon --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\" && len(units) == 3"
+    $RUN_AS_LOGIN juju-compat wait-app ceph-mon blocked {{ timeout }} 3
 
 - path: /usr/local/bin/26-juju-deploy-cinder
   permissions: '0755'
@@ -1996,23 +2147,23 @@ write_files:
     echo -e "\n${BYELLOW}-------- Joining Cinder to the Cloud Database... --------${NC}\n"
     
     $RUN_AS_LOGIN juju deploy --channel {{ mysql_channel }} mysql-router cinder-mysql-router
-    $RUN_AS_LOGIN juju integrate cinder-mysql-router:db-router mysql-innodb-cluster:db-router
-    $RUN_AS_LOGIN juju integrate cinder-mysql-router:shared-db cinder:shared-db
+    $RUN_AS_LOGIN juju-compat integrate cinder-mysql-router:db-router mysql-innodb-cluster:db-router
+    $RUN_AS_LOGIN juju-compat integrate cinder-mysql-router:shared-db cinder:shared-db
     
     # Integrate Cinder
     echo -e "\n${BYELLOW}-------- Integrate Cinder... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate cinder:cinder-volume-service nova-cloud-controller:cinder-volume-service
-    $RUN_AS_LOGIN juju integrate cinder:identity-service keystone:identity-service
-    $RUN_AS_LOGIN juju integrate cinder:amqp rabbitmq-server:amqp
-    $RUN_AS_LOGIN juju integrate cinder:image-service glance:image-service
-    $RUN_AS_LOGIN juju integrate cinder:certificates vault:certificates
+    $RUN_AS_LOGIN juju-compat integrate cinder:cinder-volume-service nova-cloud-controller:cinder-volume-service
+    $RUN_AS_LOGIN juju-compat integrate cinder:identity-service keystone:identity-service
+    $RUN_AS_LOGIN juju-compat integrate cinder:amqp rabbitmq-server:amqp
+    $RUN_AS_LOGIN juju-compat integrate cinder:image-service glance:image-service
+    $RUN_AS_LOGIN juju-compat integrate cinder:certificates vault:certificates
     
     # Wait for Cinder to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Cinder to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application cinder --timeout={{ timeout }} --query="life==\"alive\" && status==\"blocked\""
-    $RUN_AS_LOGIN juju wait-for application cinder-mysql-router --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app cinder blocked {{ timeout }}
+    $RUN_AS_LOGIN juju-compat wait-app cinder-mysql-router active {{ timeout }}
     
     # Deploy Cinder-Ceph
     echo -e "\n${BYELLOW}-------- Deploying Cinder-Ceph... --------${NC}\n"
@@ -2022,14 +2173,14 @@ write_files:
     # Integrate Cinder-Ceph
     echo -e "\n${BYELLOW}-------- Integrate Cinder-Ceph... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate cinder-ceph:storage-backend cinder:storage-backend
-    $RUN_AS_LOGIN juju integrate cinder-ceph:ceph ceph-mon:client
-    $RUN_AS_LOGIN juju integrate cinder-ceph:ceph-access nova-compute:ceph-access
+    $RUN_AS_LOGIN juju-compat integrate cinder-ceph:storage-backend cinder:storage-backend
+    $RUN_AS_LOGIN juju-compat integrate cinder-ceph:ceph ceph-mon:client
+    $RUN_AS_LOGIN juju-compat integrate cinder-ceph:ceph-access nova-compute:ceph-access
     
     # Wait for Cinder-Ceph to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Cinder-Ceph to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application cinder-ceph --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app cinder-ceph active {{ timeout }}
 
 - path: /usr/local/bin/27-juju-deploy-ceph-radosgw
   permissions: '0755'
@@ -2050,12 +2201,12 @@ write_files:
     # Integrate Ceph RADOS Gateway
     echo -e "\n${BYELLOW}-------- Integrate Ceph RADOS Gateway... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju integrate ceph-radosgw:mon ceph-mon:radosgw
+    $RUN_AS_LOGIN juju-compat integrate ceph-radosgw:mon ceph-mon:radosgw
     
     # Wait for Ceph RADOS Gateway to be ready
     echo -e "\n${BYELLOW}-------- Waiting for Ceph RADOS Gateway to be ready... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for application ceph-radosgw --timeout={{ timeout }} --query="life==\"alive\" && status==\"active\""
+    $RUN_AS_LOGIN juju-compat wait-app ceph-radosgw active {{ timeout }}
 
 - path: /usr/local/bin/28-openstack-configure
   permissions: '0755'
@@ -2072,7 +2223,7 @@ write_files:
     # Wait for OpenStack model to finish deploying
     echo -e "\n${BYELLOW}-------- Wait for OpenStack to finish deploying... --------${NC}\n"
     
-    $RUN_AS_LOGIN juju wait-for model {{ custom_juju_models.split()[0] }} --timeout={{ timeout }} --query="life==\"alive\" && status==\"available\" && forEach(applications, app => app.status == \"active\")"
+    $RUN_AS_LOGIN juju-compat wait-model {{ custom_juju_models.split()[0] }} {{ timeout }}
     
     # Generate openrc
     echo -e "\n${BYELLOW}-------- Set openrc... --------${NC}\n"
