@@ -305,8 +305,11 @@ snap:
 {% if maas_snap %}
     - snap install maas --channel={{ maas_channel }}
 {% endif %}
+{% if juju_channel.startswith('2.') %}
+    - snap install juju --channel={{ juju_channel }} --classic
+{% else %}
     - snap install juju --channel={{ juju_channel }}
-    - snap install vault --channel={{ vault_channel }}
+{% endif %}
     - snap install openstackclients
 
 package_update: {{ 'true' if update_n_upgrade else 'false' }}
