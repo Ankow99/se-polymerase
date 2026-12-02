@@ -35,41 +35,46 @@ To successfully synthesize this environment, your host machine must meet the fol
 ## Release Generation Script
 Due to the strict version compatibility matrix between OpenStack, Ceph, OVN, and underlying database services, this repository includes a `generate-releases.sh` script.
 
-Instead of manually editing the base template to test older OpenStack releases, you can run the generator script against the base transcript. The script iterates through the official [charm delivery](https://docs.openstack.org/charm-guide/latest/project/charm-delivery.html) matrix and outputs discrete, version-locked `cloud-init` templates for each supported release.
+Instead of duplicating or manually editing the base `openstack.yaml` payload to test different OpenStack releases, the generator script iterates through the official [charm delivery](https://docs.openstack.org/charm-guide/latest/project/charm-delivery.html) matrix and outputs lightweight YAML configuration presets into `OpenStack/templates/`. Each preset pins only the release-specific charm channels, Ubuntu bases, and Glance image, while inheriting all hardware sizing, networking, and system defaults from `openstack.yaml`.
 
-To generate the release templates:
+To generate the release configuration templates:
 ```bash
-./generate-releases.sh openstack.yaml
+./generate-releases.sh
 ```
-This will output distinct files such as `focal-ussuri.yaml`, `jammy-yoga.yaml`, and `jammy-2023.2.yaml` into your directory, with all underlying snap and charm channels properly pinned.
+This outputs version-locked config files such as `templates/focal-ussuri.yaml`, `templates/jammy-yoga.yaml`, and `templates/noble-2024.1.yaml` that can be passed directly to `synth` via `-c`.
 
 ## Usage
-Deploy a generated OpenStack release using the `se-polymerase` orchestrator. The orchestrator isolates all generated files into a dedicated `[DEPLOY_ID]` directory and automatically handles headless background execution.
+Deploy Charmed OpenStack using the `se-polymerase` orchestrator against `OpenStack/openstack.yaml`. The orchestrator isolates all generated files into a dedicated `[DEPLOY_ID]` directory and automatically handles headless background execution.
 
-Accept all default variables and let `synth` auto-generate a deployment ID:
+Deploy the default OpenStack release accepting all default variables:
 ```bash
-./synth OpenStack/focal-ussuri.yaml -y
+./synth OpenStack/openstack.yaml -y
 ```
 
-Deploy using deb MAAS, prompt for all variables interactively, and assign a specific case number as the deployment ID:
+Deploy a specific OpenStack release (`focal-ussuri`) unattended by passing its release template:
 ```bash
-./synth OpenStack/jammy-yoga.yaml -d 00426900
+./synth OpenStack/openstack.yaml -yc OpenStack/templates/focal-ussuri.yaml
 ```
 
-Deploy bypassing prompts by passing a pre-generated configuration file from a previous run:
+Lock in a specific release (`jammy-yoga`) using deb MAAS, prompt interactively for remaining hardware/network variables, and assign a specific case number as the deployment ID:
 ```bash
-./synth OpenStack/jammy-2024.1.yaml -yc OpenStack/00426900/config-openstack-00426900.yaml
+./synth OpenStack/openstack.yaml -dc OpenStack/templates/jammy-yoga.yaml 00426900
+```
+
+Redeploy bypassing all prompts by passing a full configuration file saved from a previous run:
+```bash
+./synth OpenStack/openstack.yaml -yc OpenStack/00426900/config-jammy-yoga-00426900.yaml
 ```
 
 ### Configuration Files and "Dry Runs"
-Every time you execute `synth` interactively, it automatically records your answers and generates a reusable YAML configuration file (e.g., `config-[PROJECT].yaml`). You can pass this file to the `-c` flag in future runs to perfectly replicate a specific environment without having to manually answer the prompts again.
+Every time you execute `synth` interactively, it automatically records your answers and generates a reusable YAML configuration file (e.g., `config-[PROJECT].yaml`). You can pass this file to the `-c` flag in future runs to perfectly replicate a specific environment without having to manually answer the prompts again. Removing or commenting out (`#`) a key falls back to `openstack.yaml` defaults, while setting a value to `""` explicitly leaves clearable fields (such as `tld`) empty.
 
 #### How to perform a "Dry Run" (Generate a config without deploying):
 If you want to build a configuration file to review, share, or edit *before* actually spinning up any resources, you can use `synth` as a configuration generator:
 
-1. Run `synth` interactively (do **not** use the `-y` flag):
+1. Run `synth` interactively (do **not** use the `-y` flag), optionally pre-loading a release preset:
    ```bash
-   ./synth OpenStack/jammy-2023.2.yaml
+   ./synth OpenStack/openstack.yaml -c OpenStack/templates/jammy-2023.2.yaml
    ```
 2. Answer all the prompts to configure your environment.
 3. At the final resource confirmation prompt (`Proceed with deployment using these resources and networks? [y/N]:`), answer `n` to abort.
@@ -77,7 +82,7 @@ If you want to build a configuration file to review, share, or edit *before* act
 
 You now have a fully populated configuration file inside the generated deployment directory that you can safely tweak and deploy later using:
 ```bash
-./synth OpenStack/jammy-2023.2.yaml -y -c OpenStack/[DEPLOY_ID]/config-[PROJECT].yaml
+./synth OpenStack/openstack.yaml -y -c OpenStack/[DEPLOY_ID]/config-[PROJECT].yaml
 ```
 
 ## Access and Cleanup

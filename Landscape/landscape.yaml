@@ -3,7 +3,7 @@
 
 # ---
 # landscape transcript: Automated scalable cloud-init install of Landscape HA using Juju + MAAS
-# version: 4.1.0
+# version: 4.2.0
 #
 # Synthesized by: Pablo Gonzalez De Greiff @ Canonical
 # ---
@@ -124,7 +124,7 @@
 {% set password = meta.get("password") or custom_password %}
 {% set pro_token = meta.get("pro_token") or custom_pro_token %}
 {% set hostname_base = meta.get("hostname") or custom_hostname %}
-{% set tld = meta.get("tld") or custom_tld %}
+{% set tld = meta.get("tld") if meta.get("tld") is not none else custom_tld %}
 {% set timezone = meta.get("timezone") or custom_timezone %}
 {% set timeout = meta.get("timeout") or custom_timeout %}
 

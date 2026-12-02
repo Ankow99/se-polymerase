@@ -3,7 +3,7 @@
 
 # ---
 # sunbeam transcript: Automated scalable cloud-init install of Sunbeam using MAAS
-# version: 13.0.0
+# version: 13.1.0
 #
 # Synthesized by: Pablo Gonzalez De Greiff @ Canonical
 # ---
@@ -148,8 +148,7 @@
 {% set password = meta.get("password") or custom_password %}
 {% set pro_token = meta.get("pro_token") or custom_pro_token %}
 {% set hostname_base = meta.get("hostname") or custom_hostname %}
-{% set _raw_tld = meta.get("tld") if meta.get("tld") is not none else custom_tld %}
-{% set tld = "" if _raw_tld | string | lower in ['none', 'false', 'null', ''] else _raw_tld %}
+{% set tld = meta.get("tld") if meta.get("tld") is not none else custom_tld %}
 {% set timezone = meta.get("timezone") or custom_timezone %}
 
 {% set lxd_channel = meta.get("lxd_channel") or custom_lxd_channel %}
@@ -199,22 +198,6 @@
 {% set os_add_tempest = meta.get("os_add_tempest") | default(custom_os_add_tempest, true) | string | lower == "true" %}
 {% set os_add_cos = meta.get("os_add_cos") | default(custom_os_add_cos, true) | string | lower == "true" %}
 
-{% set _raw_pub = meta.get("os_pub_api_hostname") if meta.get("os_pub_api_hostname") is not none else custom_os_pub_api_hostname %}
-{% set os_pub_api_hostname = "" if _raw_pub | string | lower in ['none', 'false', 'null', ''] else _raw_pub %}
-{% set os_pub_api_hostname = custom_os_pub_api_hostname if (os_add_tls and not os_pub_api_hostname) else os_pub_api_hostname %}
-
-{% set _raw_int = meta.get("os_int_api_hostname") if meta.get("os_int_api_hostname") is not none else custom_os_int_api_hostname %}
-{% set os_int_api_hostname = "" if _raw_int | string | lower in ['none', 'false', 'null', ''] else _raw_int %}
-{% set os_int_api_hostname = custom_os_int_api_hostname if (os_add_tls and not os_int_api_hostname) else os_int_api_hostname %}
-
-{% set _raw_rgw = meta.get("os_rgw_api_hostname") if meta.get("os_rgw_api_hostname") is not none else custom_os_rgw_api_hostname %}
-{% set os_rgw_api_hostname = "" if _raw_rgw | string | lower in ['none', 'false', 'null', ''] else _raw_rgw %}
-{% set os_rgw_api_hostname = custom_os_rgw_api_hostname if (os_add_tls and not os_rgw_api_hostname) else os_rgw_api_hostname %}
-
-{% set pub_fqdn = (os_pub_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_pub_api_hostname and '.' not in os_pub_api_hostname) else os_pub_api_hostname %}
-{% set int_fqdn = (os_int_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_int_api_hostname and '.' not in os_int_api_hostname) else os_int_api_hostname %}
-{% set rgw_fqdn = (os_rgw_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_rgw_api_hostname and '.' not in os_rgw_api_hostname) else os_rgw_api_hostname %}
-
 {% set os_manifest_b64 = meta.get("os_manifest_b64") %}
 
 {% set juju_ha = meta.get("juju_ha") | default(custom_juju_ha, true) | int %}
@@ -249,6 +232,23 @@
 
 # 4. Barbican requires Vault
 {% set os_add_vault = True if os_add_barbican else os_add_vault %}
+
+# ==========================================
+# ENDPOINT FQDN RESOLUTION
+# ==========================================
+
+{% set os_pub_api_hostname = meta.get("os_pub_api_hostname") if meta.get("os_pub_api_hostname") is not none else custom_os_pub_api_hostname %}
+{% set os_pub_api_hostname = custom_os_pub_api_hostname if (os_add_tls and not os_pub_api_hostname) else os_pub_api_hostname %}
+
+{% set os_int_api_hostname = meta.get("os_int_api_hostname") if meta.get("os_int_api_hostname") is not none else custom_os_int_api_hostname %}
+{% set os_int_api_hostname = custom_os_int_api_hostname if (os_add_tls and not os_int_api_hostname) else os_int_api_hostname %}
+
+{% set os_rgw_api_hostname = meta.get("os_rgw_api_hostname") if meta.get("os_rgw_api_hostname") is not none else custom_os_rgw_api_hostname %}
+{% set os_rgw_api_hostname = custom_os_rgw_api_hostname if (os_add_tls and not os_rgw_api_hostname) else os_rgw_api_hostname %}
+
+{% set pub_fqdn = (os_pub_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_pub_api_hostname and '.' not in os_pub_api_hostname) else os_pub_api_hostname %}
+{% set int_fqdn = (os_int_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_int_api_hostname and '.' not in os_int_api_hostname) else os_int_api_hostname %}
+{% set rgw_fqdn = (os_rgw_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_rgw_api_hostname and '.' not in os_rgw_api_hostname) else os_rgw_api_hostname %}
 
 # ==========================================
 # CIDR GATEWAY AUTO-CALCULATOR
@@ -2093,7 +2093,7 @@ write_files:
         local ip="$2"
         
         # Skip if missing FQDN or IP
-        if [ -z "$fqdn" ] || [ -z "$ip" ] || [ "$fqdn" = "none" ]; then return; fi
+        if [ -z "$fqdn" ] || [ -z "$ip" ]; then return; fi
         
         local host="${fqdn%%.*}"
         local domain="${fqdn#*.}"
@@ -2134,20 +2134,22 @@ write_files:
     echo -e "\n${BYELLOW}-------- Waiting for MAAS DNS records to propagate locally... --------${NC}\n"
     
     # Compile the list of active hostnames to check
-    VALID_HOSTS=""
-    for host in "{{ pub_fqdn }}" "{{ int_fqdn }}" "{{ rgw_fqdn }}"; do
-        if [ -n "$host" ] && [ "$host" != "none" ]; then
-            VALID_HOSTS="$VALID_HOSTS $host"
+    VALID_HOSTS=()
+    for pair in "{{ pub_fqdn }}:$PUBLIC_VIP" "{{ int_fqdn }}:$INTERNAL_VIP" "{{ rgw_fqdn }}:$RGW_VIP"; do
+        host="${pair%%:*}"
+        vip="${pair#*:}"
+        if [ -n "$host" ] && [ -n "$vip" ]; then
+            VALID_HOSTS+=("$host")
         fi
     done
     
-    if [ -n "$VALID_HOSTS" ]; then
+    if [ "${#VALID_HOSTS[@]}" -gt 0 ]; then
         ATTEMPTS=0
         MAX_ATTEMPTS=24 # Timeout - 2 min
         while true; do
             all_resolved=true
             
-            for host in $VALID_HOSTS; do
+            for host in "${VALID_HOSTS[@]}"; do
                 if getent hosts "$host" > /dev/null 2>&1; then
                     echo -e "  [${BGREEN}OK${NC}] '$host' is resolved!"
                 else
@@ -2323,6 +2325,10 @@ write_files:
     echo -e "\n${BYELLOW}-------- Enabling TLS self-signed for API Endpoints... --------${NC}\n"
     if run_sunbeam "sunbeam enable -m $MANIFEST_FILE tls self-signed" "/tmp/sunbeam-tls.log"; then
         wait_for_app "traefik" "openstack"
+        
+        echo "Updating admin-openrc and injecting CA bundle..."
+        $RUN_AS_LOGIN sunbeam openrc > "/home/{{ sys_user }}/admin-openrc"
+        chown "{{ sys_user }}:{{ sys_user }}" "/home/{{ sys_user }}/admin-openrc"
     fi
 {% endif %}
     

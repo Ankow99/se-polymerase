@@ -1,0 +1,21 @@
+# ==========================================
+# Polymerase Charmed OpenStack Release Preset
+# Release: focal (20.04) - OpenStack victoria
+# ==========================================
+# Usage:
+#   Unattended:  ./synth OpenStack/openstack.yaml -y -c ./templates/focal-victoria.yaml
+#   Interactive: ./synth OpenStack/openstack.yaml -c ./templates/focal-victoria.yaml
+#
+# All omitted settings automatically inherit defaults from openstack.yaml.
+# ==========================================
+
+repro_name: "focal-victoria"
+openstack_channel: "victoria/stable"
+ceph_channel: "octopus/stable"
+ovn_channel: "22.03/stable"
+mysql_channel: "8.0/stable"
+rabbitmq_channel: "3.8/stable"
+vault_channel: "1.7/stable"
+maas_images: "focal"
+os_base_flavor: "focal"
+juju_base: "ubuntu@20.04"

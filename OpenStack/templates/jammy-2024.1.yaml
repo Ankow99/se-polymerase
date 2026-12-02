@@ -1,0 +1,21 @@
+# ==========================================
+# Polymerase Charmed OpenStack Release Preset
+# Release: jammy (22.04) - OpenStack 2024.1
+# ==========================================
+# Usage:
+#   Unattended:  ./synth OpenStack/openstack.yaml -y -c ./templates/jammy-2024.1.yaml
+#   Interactive: ./synth OpenStack/openstack.yaml -c ./templates/jammy-2024.1.yaml
+#
+# All omitted settings automatically inherit defaults from openstack.yaml.
+# ==========================================
+
+repro_name: "jammy-2024.1"
+openstack_channel: "2024.1/stable"
+ceph_channel: "squid/stable"
+ovn_channel: "24.03/stable"
+mysql_channel: "8.0/stable"
+rabbitmq_channel: "3.9/stable"
+vault_channel: "1.8/stable"
+maas_images: "jammy"
+os_base_flavor: "jammy"
+juju_base: "ubuntu@22.04"

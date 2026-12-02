@@ -4,7 +4,7 @@
 # se-polymerase (synth)
 # Acts as the polymerase to synthesize an isolated, terraform-free LXD 
 # reproducer environment using the host's LXD for MAAS + Juju deployments.
-# version: 12.0.0
+# version: 13.0.0
 #
 # Synthesized by: Pablo Gonzalez De Greiff @ Canonical
 # ---
@@ -27,8 +27,10 @@ LXD_SPARE_DRIVER="dir"
 LXD_NON_SPARE_DRIVER="dir"
 
 # Arrays to hold dynamic configuration
+POSITIONAL_ARGS=()
 LXC_OPTIONAL_ARGS=()
 DEFERRED_CONFIG=()
+CREATED_BRIDGES=()
 
 # Prevent specific dynamic/internal variables from being hardcoded into the config file
 PROCESSED_KEYS=("ssh_key" "ssh_import_id" "nested_lxd" "maas_snap" "deploy_id" "lxd_project")
@@ -39,10 +41,13 @@ ACCEPT_DEFAULTS=false # Auto accept all defaults flag
 SHARED_IMAGES=true # Share host LXD images by default (false = isolated images per project)
 CLEANUP_HANDOVER=false # Emergency rollback cleanup handover flag
 PROJECT_CREATED=false # Tracks if it created the LXD project to prevent wiping existing ones
+PRIMARY_BRIDGE="" # Primary uplink bridge name
+PRIMARY_BRIDGE_CREATED=false # Tracks if this run created the primary bridge
 CLOUD_INIT_LOG_LINES=9 # Lines to show while Juju status watch
 MAX_WAIT=300 # Maximum wait time in seconds for loops
 
 INPUT_CONFIG_FILE=""
+CUSTOM_MANIFEST_FILE=""
 
 # --- Colors ---
 # Check if stderr is a TTY
@@ -173,6 +178,7 @@ resolve_lab() {
     if [ -z "$target" ]; then
         echo -e "${BRED}Error: You must specify a lab ID, deploy ID, or project name.${NC}" >&2
         echo "Run '$CMD_NAME list' to see active environments." >&2
+        echo ""
         return 1
     fi
     
@@ -193,6 +199,7 @@ resolve_lab() {
     if [ -z "$matched_project" ]; then
         echo -e "${BRED}Error: No managed lab found matching '${NC}${target}${BRED}'.${NC}" >&2
         echo "Run '$CMD_NAME list' to see active environments." >&2
+        echo ""
         return 1
     fi
     
@@ -243,10 +250,12 @@ EOF
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for list command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
                 echo -e "${BRED}Error: Unexpected argument '${NC}${1}${BRED}' for list command.${NC}"
+                echo ""
                 exit 1
                 ;;
         esac
@@ -257,6 +266,7 @@ EOF
     
     if [ -z "$projects_json" ]; then
         echo -e "${BRED}Error: Unable to query LXD projects.${NC}"
+        echo ""
         exit 1
     fi
     
@@ -389,11 +399,13 @@ EOF
                     shift 2
                 else
                     echo -e "${BRED}Error: $1 requires a numeric line count.${NC}"
+                    echo ""
                     exit 1
                 fi
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for monitor command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
@@ -402,6 +414,7 @@ EOF
                     shift 1
                 else
                     echo -e "${BRED}Error: Unexpected extra argument '${NC}${1}${BRED}'.${NC}"
+                    echo ""
                     exit 1
                 fi
                 ;;
@@ -430,6 +443,7 @@ EOF
     
     if [ -z "$log_file" ] || [ ! -f "$log_file" ]; then
         echo -e "${BRED}Error: Log file not found for lab #${lab_id} (${NC}${proj}${BRED}).${NC}"
+        echo ""
         exit 1
     fi
     
@@ -487,6 +501,7 @@ EOF
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for shell command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
@@ -495,6 +510,7 @@ EOF
                     shift 1
                 else
                     echo -e "${BRED}Error: Unexpected extra argument '${NC}${1}${BRED}'.${NC}"
+                    echo ""
                     exit 1
                 fi
                 ;;
@@ -515,10 +531,12 @@ EOF
     
     if [ -z "$vm_state" ]; then
         echo -e "${BRED}Error: Primary VM '${NC}${primary_vm}${BRED}' not found in project '${NC}${proj}${BRED}'.${NC}"
+        echo ""
         exit 1
     elif [ "$vm_state" != "Running" ]; then
         echo -e "${BRED}Error: Primary VM '${NC}${primary_vm}${BRED}' is currently '${NC}${vm_state}${BRED}'.${NC}"
         echo "Start it with: lxc start $primary_vm --project $proj"
+        echo ""
         exit 1
     fi
     
@@ -575,6 +593,7 @@ EOF
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for info command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
@@ -583,6 +602,7 @@ EOF
                     shift 1
                 else
                     echo -e "${BRED}Error: Unexpected extra argument '${NC}${1}${BRED}'.${NC}"
+                    echo ""
                     exit 1
                 fi
                 ;;
@@ -684,6 +704,7 @@ EOF
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for destroy command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
@@ -692,6 +713,7 @@ EOF
                     shift 1
                 else
                     echo -e "${BRED}Error: Unexpected extra argument '${NC}${1}${BRED}'.${NC}"
+                    echo ""
                     exit 1
                 fi
                 ;;
@@ -762,17 +784,18 @@ EOF
     # 2. Purge LXD project instances, custom volumes, isolated images, and project
     echo -e "${BYELLOW}-> Cleaning up dedicated LXD project:${NC} $proj"
     echo ""
-    if lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -qx "$proj"; then
+    if lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -Fqx "$proj"; then
         echo "Stopping and deleting all instances in project '$proj'..."
         for inst in $(lxc list --project "$proj" --format json 2>/dev/null | jq -r '.[].name'); do
             local attempts=0
             local max_attempts=6
 
-            while lxc list --project "$proj" --format csv -c n 2>/dev/null | grep -qx "${inst}"; do
+            while lxc list --project "$proj" --format csv -c n 2>/dev/null | grep -Fqx "${inst}"; do
                 if [ $attempts -ge $max_attempts ]; then
                     echo ""
                     echo -e "${BRED}Error: Instance '$inst' is stuck and refused to delete.${NC}"
                     echo "Please run 'sudo snap restart lxd' to break the deadlock, then run '$CMD_NAME destroy $lab_id' again."
+                    echo ""
                     exit 1
                 fi
                 
@@ -924,10 +947,12 @@ EOF
                 ;;
             -*)
                 echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}' for completion command.${NC}"
+                echo ""
                 exit 1
                 ;;
             *)
                 echo -e "${BRED}Error: Unexpected argument '${NC}${1}${BRED}' for completion command.${NC}"
+                echo ""
                 exit 1
                 ;;
         esac
@@ -1224,11 +1249,12 @@ emergency_rollback() {
                 echo ""
                 echo -ne "${BYELLOW}-> Keep generated config file '$(basename "$CONFIG_FILE")' for your next run? [y/N]: ${NC}"
                 
-                # Catch the input directly from the terminal (tty) only if a TTY exists
-                if [ -t 0 ] || [ -c /dev/tty ]; then
-                    read -r keep_conf </dev/tty || keep_conf="n"
+                # Catch the input directly from the terminal (tty) only if a readable TTY exists
+                if { [ -t 0 ] || [ -c /dev/tty ]; } && read -r keep_conf </dev/tty 2>/dev/null; then
+                    :
                 else
                     keep_conf="n"
+                    echo "n"
                 fi
                 
                 if [[ "$keep_conf" =~ ^[Yy]$ ]]; then
@@ -1252,7 +1278,7 @@ emergency_rollback() {
 }
 
 get_default() {
-    grep -E "^\s*\{\%\s*set\s+custom_$1\s*=" "$CLOUD_INIT" | sed -E 's/.*=[[:space:]]*//; s/[[:space:]]*%\}.*//; s/^"//; s/"$//'
+    grep -E "^\s*\{\%\s*set\s+custom_$1\s*=" "$CLOUD_INIT" | head -n 1 | sed -E 's/[[:space:]]*%\}.*//; s/^[^=]*=[[:space:]]*//; s/^"//; s/"$//'
 }
 
 extract_num() {
@@ -1399,6 +1425,7 @@ ask_var() {
     local user_input=""
     local bash_var_name=""
     local provided_key_var=""
+    local source_label=""
     
     # Extract default value from Jinja cloud-init template
     if [ -n "$config_key" ] && [ -f "$CLOUD_INIT" ]; then
@@ -1410,19 +1437,27 @@ ask_var() {
     
     if [ -v "${provided_key_var}" ]; then
         user_input="${!provided_key_var}"
-        echo -e "  ${BYELLOW}${prompt_text} [${NC}from config${BYELLOW}]: ${NC}${user_input}"
+        source_label="from config"
     elif [ "$ACCEPT_DEFAULTS" = true ]; then
         user_input="$default_val"
-        echo -e "  ${BYELLOW}${prompt_text} [${NC}auto-accepted${BYELLOW}]: ${NC}${user_input}"
+        source_label="auto-accepted"
     else
         echo -ne "  ${BYELLOW}${prompt_text} [${NC}${default_val}${BYELLOW}]: ${NC}"
         read -r user_input </dev/tty
-        user_input="${user_input:-$default_val}"
+        if [ "$user_input" = '""' ] || [ "$user_input" = "''" ]; then
+            user_input=""
+        else
+            user_input="${user_input:-$default_val}"
+        fi
     fi
     
     # Smart GiB appending
     if [[ "$default_val" == *"GiB" ]] && [[ "$user_input" =~ ^[0-9]+$ ]]; then
         user_input="${user_input}GiB"
+    fi
+    
+    if [ -n "$source_label" ]; then
+        echo -e "  ${BYELLOW}${prompt_text} [${NC}${source_label}${BYELLOW}]: ${NC}${user_input:-<empty>}"
     fi
     
     # Save the selected choice to the output config file temporarily
@@ -1440,6 +1475,34 @@ ask_var() {
     fi
 }
 
+# Project Availability Validator - check_project_available "project_name"
+check_project_available() {
+    local candidate="$1"
+    local owner_id=""
+    
+    if [ "$candidate" = "default" ]; then
+        echo -e "${BRED}Error: Using the 'default' LXD project is prohibited. Please choose a dedicated project name.${NC}"
+        echo ""
+        return 1
+    fi
+    
+    if lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -Fxq "$candidate"; then
+        owner_id=$(lxc project get "$candidate" user.synth.id 2>/dev/null || true)
+        if [ -n "$owner_id" ]; then
+            echo -e "${BRED}Error: LXD project '${NC}${candidate}${BRED}' already exists (managed by Lab #${owner_id}).${NC}"
+            echo "Each lab requires a dedicated LXD project. Use a different project/deploy ID or run '$CMD_NAME destroy $owner_id' first."
+            echo ""
+        else
+            echo -e "${BRED}Error: LXD project '${NC}${candidate}${BRED}' already exists on this host.${NC}"
+            echo "Each lab requires a dedicated LXD project. Please specify a different project name."
+            echo ""
+        fi
+        return 1
+    fi
+    
+    return 0
+}
+
 # Dynamic 3-Path Bridge Generator - create_dynamic_bridge "Prompt Text" "jinja_bridge_name" "dhcp_on/off" "CIDR"
 create_dynamic_bridge() {
     local prompt_text="$1"
@@ -1450,6 +1513,7 @@ create_dynamic_bridge() {
     # Strip 'os_' prefix if it exists, grab 1st letter
     local clean_name="${var_key#os_}"
     local default_br="${clean_name:0:1}br-${DEPLOY_ID}"
+    local prompt_br="$default_br"
     
     local bridge_name=""
     local bridge_cidr=""
@@ -1482,15 +1546,20 @@ create_dynamic_bridge() {
         
         # Prompt for value if accept defaults is false
         if [ -v "${provided_key_var}" ] && [ "$br_checked" = false ]; then
-            bridge_name="$provided_br"
-            echo -e "  ${BYELLOW}${prompt_text} [${NC}from config${BYELLOW}]: ${NC}${bridge_name:-<empty>}"
+            bridge_name="${provided_br:-$default_br}"
+            if [ -n "$provided_br" ]; then
+                echo -e "  ${BYELLOW}${prompt_text} [${NC}from config${BYELLOW}]: ${NC}${bridge_name}"
+            else
+                echo -e "  ${BYELLOW}${prompt_text} [${NC}auto-generated${BYELLOW}]: ${NC}${bridge_name}"
+            fi
             br_checked=true # Mark as checked so it drops to default prompt if validation fails
         elif [ "$ACCEPT_DEFAULTS" = true ]; then
             bridge_name="$default_br"
+            echo -e "  ${BYELLOW}${prompt_text} [${NC}auto-accepted${BYELLOW}]: ${NC}${bridge_name}"
         else
-            echo -ne "  ${BYELLOW}${prompt_text} [${NC}${default_br}${BYELLOW}]: ${NC}"
+            echo -ne "  ${BYELLOW}${prompt_text} [${NC}${prompt_br}${BYELLOW}]: ${NC}"
             read -r user_input </dev/tty
-            bridge_name="${user_input:-$default_br}"
+            bridge_name="${user_input:-$prompt_br}"
         fi
         
         # 3-Path CIDR Logic
@@ -1533,10 +1602,7 @@ create_dynamic_bridge() {
             
             auto_ip=$(lxc network get "$bridge_name" ipv4.address)
             bridge_cidr=$(echo "$auto_ip" | awk -F'[/.]' '{print $1"."$2"."$3".0/"$5}')
-            
-            if [ "$ACCEPT_DEFAULTS" = false ] && [ -z "$INPUT_CONFIG_FILE" ]; then
-                echo -e "  ${BYELLOW}${prompt_text% Name} fetched CIDR: ${NC}${bridge_cidr}"
-            fi
+            echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}existing bridge${BYELLOW}]: ${NC}${bridge_cidr}"
             
             valid_bridge=true
             
@@ -1572,24 +1638,30 @@ create_dynamic_bridge() {
             auto_ip=$(lxc network get "$bridge_name" ipv4.address)
             bridge_cidr=$(echo "$auto_ip" | awk -F'[/.]' '{print $1"."$2"."$3".0/"$5}')
             echo ""
-            if [ "$ACCEPT_DEFAULTS" = false ] && [ -z "$INPUT_CONFIG_FILE" ]; then
-                echo -e "  ${BYELLOW}${prompt_text% Name} Auto-Assigned CIDR: ${NC}${bridge_cidr}"
-            fi
+            echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}auto-assigned${BYELLOW}]: ${NC}${bridge_cidr}"
             
             valid_bridge=true
             
         else
             
-            # Creating new bridge, ask for CIDR
-            echo -e "    ${BYELLOW}Bridge '${NC}${bridge_name}${BYELLOW}' doesn't exist. Asking for new CIDR...${NC}"
+            # Creating new bridge, resolve CIDR
+            echo -e "    ${BYELLOW}Bridge '${NC}${bridge_name}${BYELLOW}' doesn't exist. Configuring new bridge CIDR...${NC}"
+            prompt_br="$bridge_name" # Preserve custom name if CIDR validation or creation retries
             
             default_cidr=$(get_default "$cidr_var")
-            [ -z "$default_cidr" ] && default_cidr="10.0.0.0/22"
+            [ -z "$default_cidr" ] && default_cidr="10.0.0.0/16"
             
             if [ -v "${provided_cidr_var}" ] && [ "$cidr_checked" = false ]; then
-                bridge_cidr="$provided_cidr"
-                echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}from config${BYELLOW}]: ${NC}${bridge_cidr:-<empty>}"
+                bridge_cidr="${provided_cidr:-$default_cidr}"
+                if [ -n "$provided_cidr" ]; then
+                    echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}from config${BYELLOW}]: ${NC}${bridge_cidr}"
+                else
+                    echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}auto-accepted${BYELLOW}]: ${NC}${bridge_cidr}"
+                fi
                 cidr_checked=true # Mark as checked so it drops to default prompt if validation fails
+            elif [ "$ACCEPT_DEFAULTS" = true ]; then
+                bridge_cidr="$default_cidr"
+                echo -e "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}auto-accepted${BYELLOW}]: ${NC}${bridge_cidr}"
             else
                 echo -ne "  ${BYELLOW}${prompt_text% Name} CIDR [${NC}${default_cidr}${BYELLOW}]: ${NC}"
                 read -r user_cidr </dev/tty
@@ -1643,7 +1715,6 @@ except Exception:
                 echo ""
                 
                 lxc network delete "$bridge_name" >/dev/null 2>&1 || true
-                default_br="$bridge_name" # Save custom name for next prompt
                 
                 if [ "$ACCEPT_DEFAULTS" = true ]; then
                     exit 1
@@ -1745,6 +1816,7 @@ while [[ $# -gt 0 ]]; do
                 shift 2
             else
                 echo -e "${BRED}Error: $1 requires a user ID argument.${NC}"
+                echo ""
                 exit 1
             fi
             ;;
@@ -1762,6 +1834,7 @@ while [[ $# -gt 0 ]]; do
                 shift 2
             else
                 echo -e "${BRED}Error: $1 requires a file path argument.${NC}"
+                echo ""
                 exit 1
             fi
             ;;
@@ -1773,11 +1846,13 @@ while [[ $# -gt 0 ]]; do
                 shift 2
             else
                 echo -e "${BRED}Error: $1 requires a file path argument.${NC}"
+                echo ""
                 exit 1
             fi
             ;;
         -*)
             echo -e "${BRED}Error: Unknown flag '${NC}${1}${BRED}'${NC}"
+            echo ""
             exit 1
             ;;
         *)
@@ -1796,6 +1871,7 @@ done
 if [ ${#POSITIONAL_ARGS[@]} -lt 1 ]; then
     echo -e "${BRED}Error: You must provide the path to a cloud-init template.${NC}"
     echo "Usage: $CMD_NAME [OPTIONS] <CLOUD_INIT_FILE> [DEPLOY_ID]"
+    echo ""
     exit 1
 fi
 
@@ -1803,12 +1879,14 @@ CLOUD_INIT_FILE="${POSITIONAL_ARGS[0]}"
 
 if [ ! -f "$CLOUD_INIT_FILE" ]; then
     echo -e "${BRED}Error: Payload file '${NC}${CLOUD_INIT_FILE}${BRED}' not found!${NC}"
+    echo ""
     exit 1
 fi
 
 if [ -n "$INPUT_CONFIG_FILE" ]; then
     if [ ! -f "$INPUT_CONFIG_FILE" ]; then
         echo -e "${BRED}Error: Configuration file '${NC}${INPUT_CONFIG_FILE}${BRED}' not found!${NC}"
+        echo ""
         exit 1
     fi
     # Force absolute path immediately so later comparisons don't fail
@@ -1818,6 +1896,7 @@ fi
 if [ -n "$CUSTOM_MANIFEST_FILE" ]; then
     if [ ! -f "$CUSTOM_MANIFEST_FILE" ]; then
         echo -e "${BRED}Error: Custom manifest file '${NC}${CUSTOM_MANIFEST_FILE}${BRED}' not found!${NC}"
+        echo ""
         exit 1
     fi
 fi
@@ -1828,14 +1907,14 @@ SCRIPT_DIR="$(dirname "$CLOUD_INIT")"
 
 # Pre-Load Config Variables
 if [ -n "$INPUT_CONFIG_FILE" ]; then
-    while IFS=':' read -r key val; do
+    while IFS=':' read -r key val || [ -n "$key" ]; do
         # Skip comments and empty lines
-        [[ "$key" =~ ^#.*$ || -z "$key" ]] && continue
-        
-        # Clean up key and val spaces and quotes
+        [[ "$key" =~ ^[[:space:]]*#.*$ || -z "${key// /}" ]] && continue
+
         key=$(echo "$key" | xargs)
-        val=$(echo "$val" | sed -E 's/^[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\(.*\)'$/\1/" | xargs)
-        
+        # Strip inline unquoted comments, surrounding whitespace, and outer quotes
+        val=$(echo "$val" | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]*//; s/[[:space:]]*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/')
+
         export "CONFIG_PROVIDED_${key}=${val}"
     done < "$INPUT_CONFIG_FILE"
 fi
@@ -1844,9 +1923,9 @@ fi
 if [ ${#POSITIONAL_ARGS[@]} -ge 2 ]; then
     # Directly override and lowercase the default Deploy ID
     DEPLOY_ID=$(echo "${POSITIONAL_ARGS[1]}" | tr '[:upper:]' '[:lower:]')
-elif [ -n "${CONFIG_PROVIDED_deploy_id}" ]; then
-    DEPLOY_ID="${CONFIG_PROVIDED_deploy_id}"
-elif [ -n "${CONFIG_PROVIDED_lxd_project}" ] && [[ "${CONFIG_PROVIDED_lxd_project}" == *"-"* ]]; then
+elif [ -n "${CONFIG_PROVIDED_deploy_id:-}" ]; then
+    DEPLOY_ID="${CONFIG_PROVIDED_deploy_id,,}"
+elif [ -n "${CONFIG_PROVIDED_lxd_project:-}" ] && [[ "${CONFIG_PROVIDED_lxd_project##*-}" =~ ^[a-z0-9]{1,8}$ ]]; then
     DEPLOY_ID="${CONFIG_PROVIDED_lxd_project##*-}"
 fi
 
@@ -1854,6 +1933,7 @@ fi
 if [[ ! "$DEPLOY_ID" =~ ^[a-z0-9]{1,8}$ ]]; then
     echo -e "${BRED}Error: Invalid Deployment ID '${NC}${DEPLOY_ID}${BRED}'${NC}"
     echo "The Deployment ID must be between 1 and 8 lowercase letters and/or numbers (no dashes)."
+    echo ""
     exit 1
 fi
 
@@ -1978,6 +2058,7 @@ if [ ${#MISSING_APT[@]} -gt 0 ] || [ "$NEEDS_LXD_SNAP" = true ] || [ "$NEEDS_LXD
             
             if [ "$LOOP_SIZE" -lt 10 ]; then
                 echo -e "${BRED}Error: Less than '10 GiB' of free space available to allocate to LXD!${NC}"
+                echo ""
                 exit 1
             fi
             
@@ -1993,6 +2074,7 @@ if [ ${#MISSING_APT[@]} -gt 0 ] || [ "$NEEDS_LXD_SNAP" = true ] || [ "$NEEDS_LXD
         if ! $SUDO_CMD "${INIT_CMD[@]}"; then
             echo ""
             echo -e "${BRED}Error: Failed to auto-initialize LXD. Please run '${NC}${INIT_CMD[*]}${BRED}' manually and try again.${NC}"
+            echo ""
             exit 1
         fi
         
@@ -2021,8 +2103,9 @@ if [[ "$CURRENT_ADDR" != *":8443" ]]; then
     
     # Override to listen on all interfaces on port 8443
     if ! lxc config set core.https_address ":8443"; then
-         echo -e "${BRED}Error: Failed to configure LXD port. You may need to run this command manually or check your lxd group permissions.${NC}"
-         exit 1
+        echo -e "${BRED}Error: Failed to configure LXD port. You may need to run this command manually or check your lxd group permissions.${NC}"
+        echo ""
+        exit 1
     fi
     echo ""
 fi
@@ -2032,7 +2115,7 @@ fi
 # ==========================================
 
 # Architecture resolution
-if [ "$CLI_NESTED_LXD" = "true" ] || [ "${CONFIG_PROVIDED_nested_lxd:-}" = "true" ]; then
+if [ "$CLI_NESTED_LXD" = "true" ] || [[ "${CONFIG_PROVIDED_nested_lxd:-}" =~ ^[Tt][Rr][Uu][Ee]$ ]]; then
     echo -e "${BYELLOW}-> Using nested LXD architecture (-n)${NC} - ${BRED}WARNING: DEGRADED PERFORMANCE IF NOT RUNNING IN BARE METAL${NC}"
     echo ""
     LXC_OPTIONAL_ARGS+=("-c" "user.nested_lxd=true")
@@ -2046,12 +2129,13 @@ else
 fi
 
 # Deb/Snap resolution
-if [ "$CLI_MAAS_SNAP" = "false" ] || [ "${CONFIG_PROVIDED_maas_snap:-}" = "false" ]; then
+if [ "$CLI_MAAS_SNAP" = "false" ] || [[ "${CONFIG_PROVIDED_maas_snap:-}" =~ ^[Ff][Aa][Ll][Ss][Ee]$ ]]; then
     echo -e "${BYELLOW}-> Using deb MAAS packages instead of snap (-d)${NC}"
     echo ""
     LXC_OPTIONAL_ARGS+=("-c" "user.maas_snap=false")
     DEFERRED_CONFIG+=("maas_snap: \"false\"")
 else
+    LXC_OPTIONAL_ARGS+=("-c" "user.maas_snap=true")
     DEFERRED_CONFIG+=("maas_snap: \"true\"")
 fi
 
@@ -2112,6 +2196,7 @@ else
                 else
                     echo ""
                     echo -e "${BRED}Error: Failed to generate SSH key. Aborting.${NC}"
+                    echo ""
                     exit 1
                 fi
             fi
@@ -2141,6 +2226,7 @@ fi
 # Abort if absolutely nothing was found or generated
 if [[ ! " ${LXC_OPTIONAL_ARGS[*]} " == *"user.ssh_key"* ]] && [[ ! " ${LXC_OPTIONAL_ARGS[*]} " == *"user.ssh_import_id"* ]]; then
     echo -e "${BRED}Error: No SSH keys found and no user ID provided! Aborting.${NC}"
+    echo ""
     exit 1
 fi
 
@@ -2161,10 +2247,10 @@ trap 'emergency_rollback; exit 1' INT TERM
 # ==========================================
 
 # Obtain primary VM variables
-REPRO_NAME=$(get_default "repro_name")
+REPRO_NAME="${CONFIG_PROVIDED_repro_name:-$(get_default "repro_name")}"
 PRETTY_REPRO=$(echo "$REPRO_NAME" | awk '{print toupper(substr($0,1,1))substr($0,2)}')
-VM_NAME=$(get_default "vm_name")
-IMAGE=$(get_default "vm_image")
+VM_NAME="${CONFIG_PROVIDED_vm_name:-$(get_default "vm_name")}"
+IMAGE="${CONFIG_PROVIDED_vm_image:-$(get_default "vm_image")}"
 
 # Obtain Juju watch variables
 CLUSTER_TRIGGER_MSG=$(get_default "cluster_trigger")
@@ -2178,26 +2264,24 @@ DEFAULT_PROJECT="${REPRO_NAME}-${DEPLOY_ID}"
 echo -e "${BYELLOW}-> -------- Dynamic ${PRETTY_REPRO} Payload Configuration ---------${NC}"
 echo ""
 
-if [ -n "${CONFIG_PROVIDED_lxd_project}" ]; then
-    LXD_PROJECT="${CONFIG_PROVIDED_lxd_project}"
-    echo -e "  ${BYELLOW}Host LXD Project Name [${NC}from config${BYELLOW}]: ${NC}${LXD_PROJECT}"
-    if [ "$LXD_PROJECT" = "default" ]; then
-        echo -e "${BRED}Error: Using the 'default' LXD project is prohibited. Please specify a dedicated project name.${NC}"
-        exit 1
+if [ -v CONFIG_PROVIDED_lxd_project ]; then
+    LXD_PROJECT="${CONFIG_PROVIDED_lxd_project:-$DEFAULT_PROJECT}"
+    if [ -n "$CONFIG_PROVIDED_lxd_project" ]; then
+        echo -e "  ${BYELLOW}Host LXD Project Name [${NC}from config${BYELLOW}]: ${NC}${LXD_PROJECT}"
+    else
+        echo -e "  ${BYELLOW}Host LXD Project Name [${NC}auto-generated${BYELLOW}]: ${NC}${LXD_PROJECT}"
     fi
+    check_project_available "$LXD_PROJECT" || exit 1
 elif [ "$ACCEPT_DEFAULTS" = true ]; then
     LXD_PROJECT="$DEFAULT_PROJECT"
     echo -e "  ${BYELLOW}Host LXD Project Name [${NC}auto-accepted${BYELLOW}]: ${NC}${LXD_PROJECT}"
+    check_project_available "$LXD_PROJECT" || exit 1
 else
     while true; do
         echo -ne "  ${BYELLOW}Host LXD Project Name [${NC}${DEFAULT_PROJECT}${BYELLOW}]: ${NC}"
         read -r user_input </dev/tty
         LXD_PROJECT="${user_input:-$DEFAULT_PROJECT}"
-        if [ "$LXD_PROJECT" = "default" ]; then
-            echo -e "  ${BRED}Error: Using the 'default' LXD project is prohibited. Please choose a dedicated project name.${NC}"
-        else
-            break
-        fi
+        check_project_available "$LXD_PROJECT" && break
     done
 fi
 
@@ -2225,9 +2309,9 @@ TERM_SIZE_FILE="$PROJECT_DIR/.term_size"
     echo "# Project: $LXD_PROJECT"
     echo "# Date:    $(date)"
     echo "# =========================================="
-    echo "# NOTE: Setting a string value to \"\" will"
-    echo "# fallback to the cloud-init defaults."
-    echo "# To explicitly leave it empty, use \"none\"."
+    echo "# NOTE: Remove or comment out a key (#) to"
+    echo "# fall back to the cloud-init defaults."
+    echo "# Setting a value to \"\" sets it to empty."
     echo "# =========================================="
     echo ""
 } > "$CONFIG_FILE_TMP"
@@ -2241,38 +2325,10 @@ for conf in "${DEFERRED_CONFIG[@]}"; do
     echo "$conf" >> "$CONFIG_FILE_TMP"
 done
 
-# Pre-flight check: Prevent deploying over an existing VM
-TARGET_VM_NAME="$VM_NAME"
-[ "$NESTED" = true ] && TARGET_VM_NAME="${REPRO_NAME}"
-
-if lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -qx "$LXD_PROJECT"; then
-    if lxc list --project "$LXD_PROJECT" -c n --format csv 2>/dev/null | grep -qx "${TARGET_VM_NAME}"; then
-        echo ""
-        echo -e "${BRED}Error: VM '${NC}${TARGET_VM_NAME}${BRED}' already exists in LXD project '${NC}${LXD_PROJECT}${BRED}'.${NC}"
-        echo "Please use a different deployment ID or destroy the existing environment first."
-        
-        # Clean up temporary config file generated in the active project directory
-        rm -f "$CONFIG_FILE_TMP" 2>/dev/null || true
-        
-        # Safely remove project directory if it's completely empty
-        if [ -n "$PROJECT_DIR" ] && [ -d "$PROJECT_DIR" ]; then
-            rmdir "$PROJECT_DIR" 2>/dev/null || true
-        fi
-        
-        # Disable the rollback so it exits completely silently
-        CLEANUP_HANDOVER=true
-        exit 1
-    fi
-fi
-
 # Inject project name only if non-nested
 if [ "$NESTED" = false ]; then
     LXC_OPTIONAL_ARGS+=("-c" "user.lxd_project=$LXD_PROJECT")
 fi
-
-CREATED_BRIDGES=()
-PRIMARY_BRIDGE=""
-PRIMARY_BRIDGE_CREATED=false
 
 # Scan cloud-init for any Jinja variable that has a PROMPT: tag
 while read -r line; do
@@ -2424,8 +2480,15 @@ HOST_CPU=$(nproc 2>/dev/null || echo 0)
 # Convert Kb to GiB and round to nearest whole number
 HOST_RAM=$(awk '/MemTotal/ {printf "%.0f", $2/1024/1024}' /proc/meminfo 2>/dev/null || echo 0)
 
+# Discover storage pool
+if [ -z "$LXD_POOL" ]; then
+    LXD_POOL=$(lxc profile device get default root pool 2>/dev/null || lxc storage list --format json | jq -r '.[0].name')
+    if [ -z "$LXD_POOL" ] || [ "$LXD_POOL" = "null" ]; then
+        LXD_POOL="default"
+    fi
+fi
+
 # Query LXD API for total pool size
-LXD_POOL="${LXD_POOL:-default}"
 POOL_RES=$(lxc query "/1.0/storage-pools/$LXD_POOL/resources" 2>/dev/null || true)
 
 if [ -n "$POOL_RES" ] && echo "$POOL_RES" | jq -e '.space.total > 0' >/dev/null 2>&1; then
@@ -2675,18 +2738,10 @@ LXC_OPTIONAL_ARGS+=("-n" "$PRIMARY_BRIDGE")
 # CREATE LXD PROJECT
 # ==========================================
 
-# Discover storage pool
-if [ -z "$LXD_POOL" ]; then
-    LXD_POOL=$(lxc profile device get default root pool 2>/dev/null || lxc storage list --format json | jq -r '.[0].name')
-    if [ -z "$LXD_POOL" ] || [ "$LXD_POOL" = "null" ]; then
-        LXD_POOL="default"
-    fi
-fi
-
 ACTIVE_POOL_DRIVER=$(lxc storage list --format json | jq -r ".[] | select(.name==\"$LXD_POOL\") | .driver")
 
 # Create dedicated LXD Project
-if ! lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -qx "$LXD_PROJECT"; then
+if ! lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -Fqx "$LXD_PROJECT"; then
     echo ""
     echo -e "${BYELLOW}-> Creating Host LXD Project:${NC} $LXD_PROJECT"
     echo ""
@@ -2711,7 +2766,9 @@ if ! lxc project list --format csv 2>/dev/null | cut -d',' -f1 | grep -qx "$LXD_
     fi
 else
     echo ""
-    echo -e "${BYELLOW}-> LXD Project '${NC}${LXD_PROJECT}${BYELLOW}' already exists, skipping...${NC}"
+    echo -e "${BRED}Error: LXD Project '${NC}${LXD_PROJECT}${BRED}' was created concurrently by another process. Aborting.${NC}"
+    echo ""
+    exit 1
 fi
 
 # ==========================================
@@ -2793,8 +2850,9 @@ fi
 # ==========================================
 
 # If Nested, use the repro name as VM_NAME
-if [ "$NESTED" = true ]; then
-    VM_NAME=$REPRO_NAME
+[ -z "$VM_NAME" ] && VM_NAME=$(get_default "vm_name")
+if [ "$NESTED" = true ] && [ "$VM_NAME" = "$(get_default "vm_name")" ]; then
+    VM_NAME="${REPRO_NAME//./-}"
 fi
 
 if [ -n "$VM_IMAGE" ]; then
@@ -2814,6 +2872,7 @@ if ! lxc init "$IMAGE" "$VM_NAME" --vm --project "$LXD_PROJECT" \
   "${LXC_OPTIONAL_ARGS[@]}" \
   -c cloud-init.user-data="$(cat "$CLOUD_INIT")"; then
     echo -e "${BRED}Error: Failed to init VM. Exiting.${NC}"
+    echo ""
     exit 1
 fi
 
@@ -2824,6 +2883,7 @@ fi
 
 if ! lxc start "$VM_NAME" --project "$LXD_PROJECT"; then
     echo -e "${BRED}Error: Failed to start VM. Exiting.${NC}"
+    echo ""
     exit 1
 fi
 
@@ -2905,6 +2965,7 @@ disown $POLLER_PID 2>/dev/null
         if [ "$TIMEOUT" -ge "$MAX_WAIT" ]; then
             echo -e "${BRED}Error: Timed out waiting for VM to get an IP address.${NC}"
             echo "Run '$CMD_NAME destroy ${SYNTH_ID}' to clean up the environment."
+            echo ""
             lxc project set "$LXD_PROJECT" user.synth.status="failed" 2>/dev/null || true
             exit 1
         fi
@@ -3000,7 +3061,8 @@ disown $POLLER_PID 2>/dev/null
             LXD_API_FAILS=$((LXD_API_FAILS + 1))
             if [ "$LXD_API_FAILS" -ge 5 ]; then
                 echo ""
-                echo -e "${BRED}Fatal: VM '$VM_NAME' or Project '$LXD_PROJECT' no longer exists. Aborting watch loop.${NC}${CLR_EOL}"
+                echo -e "${BRED}Error: VM '$VM_NAME' or Project '$LXD_PROJECT' no longer exists. Aborting watch loop.${NC}${CLR_EOL}"
+                echo ""
                 lxc project set "$LXD_PROJECT" user.synth.status="failed" 2>/dev/null || true
                 exit 1
             fi
@@ -3370,18 +3432,20 @@ except Exception:
                 REMOTE_USER=$(whoami)
                 SERVER_IP_GUESS=$(echo "${SSH_CONNECTION:-}" | awk '{print $3}')
                 SERVER_IP_STR=${SERVER_IP_GUESS:-<SERVER_IP>}
+                HORIZON_SCHEME="${HORIZON_URL%%://*}"
+                HORIZON_SCHEME="${HORIZON_SCHEME:-http}"
                 
                 echo -e "${BYELLOW}  Remote SSH Session Detected!${NC}"
                 echo "  To access the Horizon dashboard locally, open a new terminal tab on your host and run:"
                 echo ""
                 echo -e "${BYELLOW}  Run:${NC} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -N -L ${HORIZON_LOCAL_PORT}:${HORIZON_IP}:${HORIZON_PORT} ${REMOTE_USER}@${SERVER_IP_STR}"
-                echo -e "${BYELLOW}  URL:${NC} http://localhost:${HORIZON_LOCAL_PORT}${HORIZON_PATH}"
+                echo -e "${BYELLOW}  URL:${NC} ${HORIZON_SCHEME}://localhost:${HORIZON_LOCAL_PORT}${HORIZON_PATH}"
                 echo ""
                 
                 # Append to access file
                 {
                     echo "  Tunnel:   ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -N -L ${HORIZON_LOCAL_PORT}:${HORIZON_IP}:${HORIZON_PORT} ${REMOTE_USER}@${SERVER_IP_STR}"
-                    echo "  URL:      http://localhost:${HORIZON_LOCAL_PORT}${HORIZON_PATH}"
+                    echo "  URL:      ${HORIZON_SCHEME}://localhost:${HORIZON_LOCAL_PORT}${HORIZON_PATH}"
                     echo ""
                 } >> "$ACCESS_FILE"
                 

@@ -73,13 +73,13 @@ Deploy bypassing prompts by passing a pre-generated configuration file from a pr
 ./synth Sunbeam/sunbeam.yaml -yc Sunbeam/00426900/config-sunbeam-00426900.yaml
 ```
 
-Deploy using a custom Sunbeam manifest file to override the default cloud generation (it is the user's responsibility to ensure this manifest works - not recommended):
+Deploy using a custom Sunbeam manifest file to override the default cloud generation (it is the user's responsibility to ensure the manifest is valid and that any endpoint hostnames match `os_*_api_hostname` / `tld` for MAAS DNS registration - not recommended):
 ```bash
 ./synth Sunbeam/sunbeam.yaml -m custom-manifest.yaml
 ```
 
 ### Configuration Files and "Dry Runs"
-Every time you execute `synth` interactively, it automatically records your answers and generates a reusable YAML configuration file (e.g., `config-[PROJECT].yaml`). You can pass this file to the `-c` flag in future runs to perfectly replicate a specific environment without having to manually answer the prompts again.
+Every time you execute `synth` interactively, it automatically records your answers and generates a reusable YAML configuration file (e.g., `config-[PROJECT].yaml`). You can pass this file to the `-c` flag in future runs to perfectly replicate a specific environment without having to manually answer the prompts again. Removing or commenting out (`#`) a key falls back to `sunbeam.yaml` defaults, while setting a value to `""` (or typing `""` at an interactive prompt) explicitly clears optional fields such as `tld` or the `os_*_api_hostname` endpoints (skipping MAAS DNS registration to use direct MetalLB VIPs when TLS is disabled, or reverting to default hostnames when `os_add_tls` is enabled).
 
 #### How to perform a "Dry Run" (Generate a config without deploying):
 If you want to build a configuration file to review, share, or edit *before* actually spinning up any resources, you can use `synth` as a configuration generator:

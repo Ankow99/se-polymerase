@@ -2,8 +2,8 @@
 #cloud-config
 
 # ---
-# simple-example transcript: Automated scalable cloud-init install of a simple example
-# version: 3.0.0
+# ubuntu transcript: Automated scalable cloud-init install of a simple example
+# version: 3.1.0
 #
 # Synthesized by: Pablo Gonzalez De Greiff @ Canonical
 # ---
@@ -16,8 +16,8 @@
 {% set custom_update_n_upgrade = True %}            # PROMPT:Auto Update & Upgrade
 
 # --- Auth & System ---
-{% set custom_repro_name = "simple-example" %}
-{% set custom_vm_name = "example" %}
+{% set custom_repro_name = "ubuntu" %}
+{% set custom_vm_name = "ubuntu2" %}
 {% set custom_vm_image = "ubuntu:24.04" %}          # PROMPT:Primary VM Image
 {% set custom_ssh_key = "" %}
 {% set custom_ssh_import_id = "" %}
@@ -70,7 +70,7 @@
 {% set password = meta.get("password") or custom_password %}
 {% set pro_token = meta.get("pro_token") or custom_pro_token %}
 {% set hostname_base = meta.get("hostname") or custom_hostname %}
-{% set tld = meta.get("tld") or custom_tld %}
+{% set tld = meta.get("tld") if meta.get("tld") is not none else custom_tld %}
 {% set timezone = meta.get("timezone") or custom_timezone %}
 
 {% set lxd_project = meta.get("lxd_project") or custom_lxd_project %}

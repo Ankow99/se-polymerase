@@ -63,7 +63,7 @@ Current available labs include:
 | <code>maas</code> | Standalone, scalable MAAS provisioning environment | MAAS |
 | <code>lxd</code> | Automated scalable cloud-init install of an LXD environment | LXD |
 | <code>snapcraft</code> | Dedicated, isolated VM specifically tailored for Snap building | LXD, Snapcraft |
-| <code>simple&#8209;example</code> | Simple example of a simple payload | LXD |
+| <code>ubuntu</code> | Clean, standalone Ubuntu VM baseline payload | LXD |
 
 ---
 
@@ -119,6 +119,14 @@ Deploy a new environment or manage existing ones:
 | `-c, --config <file>` | Load a pre-defined YAML configuration file to bypass prompts and replicate an environment. |
 | `-m, --manifest <file>` | Provide a custom deployment manifest (e.g., Sunbeam `manifest.yaml`) to override the default. |
 
+### Configuration File Syntax (`-c`)
+- **Omitted or commented (`#`) keys:**<br>
+  Fall back to the payload's default values (prompted interactively unless `-y` is passed). This allows minimal preset configs that override only specific versions or sizing variables.
+- **Empty string (`""`):**<br>
+  Explicitly clears optional variables (such as `tld` or API hostnames) to empty, while auto-generating unique per-lab identifiers (`deploy_id`, `lxd_project`, and dynamic bridges/CIDRs) without prompting.
+- **Interactive clearing:**<br>
+  Typing `""` or `''` at an interactive prompt explicitly clears a non-empty default value.
+
 ### Deployment Examples
 
 Deploy interactively with a custom ID:
@@ -126,9 +134,9 @@ Deploy interactively with a custom ID:
 ./synth Sunbeam/sunbeam.yaml 00426900
 ```
 
-Deploy an automated cluster using deb MAAS and Launchpad keys:
+Deploy an automated OpenStack release preset using deb MAAS and Launchpad keys:
 ```bash
-./synth Openstack/focal-ussuri.yaml -y -d -i lp:pgdg99
+./synth OpenStack/openstack.yaml -y -d -i lp:pgdg99 -c OpenStack/templates/focal-ussuri.yaml
 ```
 
 Redeploy a previous exact environment using a saved configuration file:
