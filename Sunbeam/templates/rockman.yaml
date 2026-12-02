@@ -1,13 +1,25 @@
 # ==========================================
-# Polymerase Sunbeam deployment configuration
+# Polymerase Sunbeam Testflinger deployment configuration
 # ==========================================
 # Payload: sunbeam.yaml
-# Project: sunbeam-rockman
-# Date:    Thu Oct 29 14:43:28 UTC 2026
+# Machine: <MACHINE_NAME>
 # ==========================================
-# NOTE: Setting a string value to "" will
-# fallback to the cloud-init defaults.
-# To explicitly leave it empty, use "none".
+# ABOUT THIS FILE:
+#   Pre-configured deployment template tuned for the '<MACHINE_NAME>'
+#   Canonical Testflinger bare-metal host. Pass this file to the synth
+#   script using '-c' (and '-y' for unattended runs) to bypass prompts.
+#
+# NOTE ON SIZING:
+#   Hardware allocations, HA node counts, and enabled addons in this file
+#   are sized to fit this machine's CPU, RAM, and disk envelope. Refer to
+#   Sunbeam/README.md for the full Testflinger host capacity matrix.
+#
+# SYNTAX RULES:
+#   - Remove or comment out a key (#) to fall back to cloud-init defaults.
+#   - Setting a value to "" leaves optional/clearable fields empty (such as
+#     tld, pro_token, hostname, sunbeam_revision, or non-TLS API hostnames),
+#     auto-generates empty IDs/bridges, and falls back to defaults for
+#     mandatory variables that cannot be empty.
 # ==========================================
 
 deploy_id: "rockman"
