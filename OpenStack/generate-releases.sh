@@ -6,28 +6,28 @@ OUTPUT_DIR="./templates"
 mkdir -p "$OUTPUT_DIR"
 
 # ==============================================================================================================
-# Single Release Matrix (Columns visually grouped with '|')
-#
-#   HOST               | MAAS        | JUJU              | OpenStack
-#   vm_image      lxd  | maas series | juju base         | release   ceph     ovn    mysql rabbit vault
+#   Single Release Matrix (Columns visually grouped with '|')
+#   
+#   HOST                | MAAS       | JUJU              | OPENSTACK
+#   maas vm        lxd  | maas image | juju base         | release   ceph     ovn    mysql rabbit vault
 # ==============================================================================================================
 RELEASES=(
     # Ubuntu 20.04 (Focal)
-    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | ussuri    octopus  22.03  8.0   3.8    1.7"
-    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | victoria  octopus  22.03  8.0   3.8    1.7"
-    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | wallaby   pacific  22.03  8.0   3.8    1.7"
-    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | xena      pacific  22.03  8.0   3.8    1.7"
-    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | yoga      quincy   22.03  8.0   3.8    1.7"
-
+    "ubuntu:24.04  5.21 | 3.7  focal | 2.9  ubuntu@20.04 | ussuri    octopus  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04  5.21 | 3.7  focal | 2.9  ubuntu@20.04 | victoria  octopus  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04  5.21 | 3.7  focal | 2.9  ubuntu@20.04 | wallaby   pacific  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04  5.21 | 3.7  focal | 2.9  ubuntu@20.04 | xena      pacific  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04  5.21 | 3.7  focal | 2.9  ubuntu@20.04 | yoga      quincy   22.03  8.0   3.8    1.7"
+    
     # Ubuntu 22.04 (Jammy)
-    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | yoga      quincy   22.03  8.0   3.9    1.8"
-    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | zed       quincy   22.09  8.0   3.9    1.8"
-    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.1    quincy   23.03  8.0   3.9    1.8"
-    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.2    reef     23.09  8.0   3.9    1.8"
-    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2024.1    squid    24.03  8.0   3.9    1.8"
-
+    "ubuntu:24.04  5.21 | 3.7  jammy | 3.6  ubuntu@22.04 | yoga      quincy   22.03  8.0   3.9    1.8"
+    "ubuntu:24.04  5.21 | 3.7  jammy | 3.6  ubuntu@22.04 | zed       quincy   22.09  8.0   3.9    1.8"
+    "ubuntu:24.04  5.21 | 3.7  jammy | 3.6  ubuntu@22.04 | 2023.1    quincy   23.03  8.0   3.9    1.8"
+    "ubuntu:24.04  5.21 | 3.7  jammy | 3.6  ubuntu@22.04 | 2023.2    reef     23.09  8.0   3.9    1.8"
+    "ubuntu:24.04  5.21 | 3.7  jammy | 3.6  ubuntu@22.04 | 2024.1    squid    24.03  8.0   3.9    1.8"
+    
     # Ubuntu 24.04 (Noble)
-    "ubuntu:24.04 5.21 | 3.7  noble  | 3.6  ubuntu@24.04 | 2024.1    squid    24.03  8.0   3.12   1.8"
+    "ubuntu:24.04  5.21 | 3.7  noble | 3.6  ubuntu@24.04 | 2024.1    squid    24.03  8.0   3.12   1.8"
 )
 
 echo "Generating Charmed OpenStack release configs in '$OUTPUT_DIR'..."
@@ -39,11 +39,11 @@ for entry in "${RELEASES[@]}"; do
         juju_track juju_base \
         o7k_release ceph_track ovn_track mysql_track rabbit_track vault_track \
         <<< "${entry//|/}"
-
+    
     repro_slug="${ubuntu_series}-${o7k_release}"
     output_file="${OUTPUT_DIR}/${repro_slug}.yaml"
     echo "  -> Generating '$output_file'"
-
+    
     cat <<EOF > "$output_file"
 # ==========================================
 # Polymerase Charmed OpenStack Release Preset
