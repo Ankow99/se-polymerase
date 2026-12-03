@@ -10,7 +10,7 @@
 # ==========================================
 
 repro_name: "focal-yoga"
-vm_image: "ubuntu:22.04"
+vm_image: "ubuntu:24.04"
 lxd_channel: "5.21/stable"
 maas_channel: "3.7/stable"
 maas_images: "focal"
