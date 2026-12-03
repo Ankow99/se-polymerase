@@ -25,9 +25,9 @@ All nodes are created natively via the LXD API, enlisted and commissioned in MAA
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
-- CPU: 22 cores
-- RAM: 60 GiB
-- Disk: 310 GiB
+- CPU: 21 cores
+- RAM: 42 GiB
+- Disk: 200 GiB
 - Network: Outbound internet access for LXD image downloads, MAAS image synchronization, and Juju charm deployments
 
 ## Usage
@@ -171,16 +171,16 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | maas_ram | 8GiB | RAM allocated to the MAAS controller |
 | maas_disk | 30GiB | Root disk size for the MAAS controller |
 | juju_ha | 1 | Total number of Juju controller machines to provision |
-| juju_cpu | 2 | CPU cores allocated to each Juju controller |
+| juju_cpu | 3 | CPU cores allocated to each Juju controller |
 | juju_ram | 6GiB | RAM allocated to each Juju controller |
-| juju_disk | 20GiB | Root disk size for each Juju controller |
+| juju_disk | 30GiB | Root disk size for each Juju controller |
 | node_ha | 3 | Total number of core Landscape machines to provision |
-| node_cpu | 3 | CPU cores allocated to each core Landscape machine |
+| node_cpu | 4 | CPU cores allocated to each core Landscape machine |
 | node_ram | 8GiB | RAM allocated to each core Landscape machine |
 | node_disk | 40GiB | Root disk size for each core Landscape machine |
 | client_ha | 1 | Total number of separate client machines to provision |
 | client_cpu | 2 | CPU cores allocated to each client machine |
 | client_ram | 4GiB | RAM allocated to each client machine |
-| client_disk | 10GiB | Root disk size for each client machine |
+| client_disk | 20GiB | Root disk size for each client machine |
 | client_base | ubuntu@22.04 | Operating system base used for the client machines |
 

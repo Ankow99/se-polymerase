@@ -38,8 +38,8 @@
 {% set custom_juju_base = "ubuntu@22.04" %}                   # PROMPT:Juju Base
 {% set custom_haproxy_channel = "latest/stable" %}            # PROMPT:HAProxy Channel
 {% set custom_haproxy_base = "ubuntu@24.04" %}                # PROMPT:HAProxy Base
-{% set custom_postgresql_channel = "14/stable" %}             # PROMPT:PostreSQL Channel
-{% set custom_postgresql_base = "ubuntu@22.04" %}             # PROMPT:PostreSQL Base
+{% set custom_postgresql_channel = "14/stable" %}             # PROMPT:PostgreSQL Channel
+{% set custom_postgresql_base = "ubuntu@22.04" %}             # PROMPT:PostgreSQL Base
 {% set custom_rabbitmq_channel = "3.9/stable" %}              # PROMPT:RabbitMQ Channel
 {% set custom_rabbitmq_base = "ubuntu@22.04" %}               # PROMPT:RabbitMQ Base
 {% set custom_landscape_server_channel = "latest/stable" %}   # PROMPT:Landscape Server Channel
@@ -63,7 +63,7 @@
 {% set custom_maas_ip_count = 30 %}                 # PROMPT:MAAS Reserved IP Pool Size
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 22 | RAM = 60GiB | DISK = 310GiB )
+# Total: ( CPU = 21 | RAM = 42GiB | DISK = 200GiB )
 
 # MAAS Controller
 {% set custom_maas_cpu = "4" %}                     # PROMPT:MAAS Server CPU cores
@@ -71,14 +71,14 @@
 {% set custom_maas_disk = "30GiB" %}                # PROMPT:MAAS Server Root Disk
 
 # Juju Controllers per node
-{% set custom_juju_ha = 1 %}                        # PROMPT:Number of Juju Controllers
-{% set custom_juju_cpu = "2" %}                     # PROMPT:Juju Controller CPU cores
+{% set custom_juju_ha = "1" %}                      # PROMPT:Number of Juju Controllers
+{% set custom_juju_cpu = "3" %}                     # PROMPT:Juju Controller CPU cores
 {% set custom_juju_ram = "6GiB" %}                  # PROMPT:Juju Controller RAM
-{% set custom_juju_disk = "20GiB" %}                # PROMPT:Juju Controller Root Disk
+{% set custom_juju_disk = "30GiB" %}                # PROMPT:Juju Controller Root Disk
 
 # Machines Defaults per node
 {% set custom_node_ha = "3" %}                      # PROMPT:Number of Machines
-{% set custom_node_cpu = "3" %}                     # PROMPT:Machine CPU cores
+{% set custom_node_cpu = "4" %}                     # PROMPT:Machine CPU cores
 {% set custom_node_ram = "8GiB" %}                  # PROMPT:Machine RAM
 {% set custom_node_disk = "40GiB" %}                # PROMPT:Machine Root Disk
 
@@ -86,7 +86,7 @@
 {% set custom_client_ha = "1" %}                    # PROMPT:Number of Client Nodes
 {% set custom_client_cpu = "2" %}                   # PROMPT:Client Node CPU cores
 {% set custom_client_ram = "4GiB" %}                # PROMPT:Client Node RAM
-{% set custom_client_disk = "10GiB" %}              # PROMPT:Client Node Root Disk
+{% set custom_client_disk = "20GiB" %}              # PROMPT:Client Node Root Disk
 {% set custom_client_base = "ubuntu@22.04" %}       # PROMPT:Client Node Base
 
 # Juju watch trigger message and models (space separated, order matters)

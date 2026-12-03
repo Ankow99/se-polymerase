@@ -52,7 +52,7 @@ This Transcript supports enabling optional Sunbeam features during step `15-sunb
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
 - CPU: 22 cores
 - RAM: 60 GiB
-- Disk: 310 GiB
+- Disk: 290 GiB
 - Network: Outbound internet access for LXD image downloads, MAAS image synchronization, and Sunbeam snap installations
 
 ## Usage
@@ -226,8 +226,8 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | cloud_cpu | 12 | CPU cores allocated to each cloud compute node |
 | cloud_ram | 40GiB | RAM allocated to each cloud compute node |
 | cloud_disk | 100GiB | Root disk size for each cloud compute node |
-| cloud_osd_disk | 30GiB | Size of each attached Ceph OSD volume |
-| cloud_osd_count | 4 | Number of Ceph OSD volumes to attach per cloud compute node |
+| cloud_osd_disk | 50GiB | Size of each attached Ceph OSD volume |
+| cloud_osd_count | 2 | Number of Ceph OSD volumes to attach per cloud compute node |
 
 ## Testflinger Machine Templates
 Pre-configured YAML templates for Canonical Testflinger bare-metal machines are stored in `Sunbeam/templates/`. Each template file matches the exact name of its target Testflinger host (e.g., `hoodin.yaml` for `hoodin`) and is sized to fit that machine's hardware envelope.

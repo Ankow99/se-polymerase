@@ -25,7 +25,7 @@ All nodes are created natively via the LXD API, enlisted and commissioned in MAA
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
 - CPU: 16 cores
-- RAM: 38 GiB
+- RAM: 44 GiB
 - Disk: 210 GiB
 - Network: Outbound internet access for LXD image downloads, MAAS image synchronization, and Kubernetes apt repositories
 
@@ -154,7 +154,7 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | maas_disk | 30GiB | Root disk size for the MAAS controller |
 | control_ha | 3 | Total number of Kubernetes control plane nodes to provision |
 | control_cpu | 2 | CPU cores allocated to each control plane node |
-| control_ram | 4GiB | RAM allocated to each control plane node |
+| control_ram | 6GiB | RAM allocated to each control plane node |
 | control_disk | 30GiB | Root disk size for each control plane node |
 | worker_ha | 3 | Total number of Kubernetes worker nodes to provision |
 | worker_cpu | 2 | CPU cores allocated to each worker node |

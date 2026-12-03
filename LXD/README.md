@@ -8,7 +8,7 @@ This reproducer deploys a lightweight LXD management node and a scalable fleet o
 
 ### Cluster Architecture:
 - Primary Node (`node-0`): Serves as the jump host and LXD control point, pre-configured with client certificates, SSH keys for accessing child nodes, and automatic LXD remote/project switching on login.
-- Child Virtual Machines (`node-1` through `node-N`): A fleet of Ubuntu virtual machines (defaulting to 5 nodes running `ubuntu:22.04`) provisioned with cloud-init and injected with both the primary node's Ed25519 public key and your own SSH keys.
+- Child Virtual Machines (`node-1` through `node-N`): A fleet of Ubuntu virtual machines (defaulting to 3 nodes running `ubuntu:22.04`) provisioned with cloud-init and injected with both the primary node's Ed25519 public key and your own SSH keys.
 
 ### Network Architecture:
 - Primary Bridge (`lbr0` / `lxd_cidr`): Uses a single NAT-enabled, DHCP-managed LXD bridge providing IPv4 addressing and outbound internet access for the primary node and all child virtual machines.
@@ -18,9 +18,9 @@ The primary node establishes LXD client certificate trust (either against the ho
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
-- CPU: 19 cores
-- RAM: 48 GiB
-- Disk: 180 GiB
+- CPU: 16 cores
+- RAM: 32 GiB
+- Disk: 120 GiB
 - Network: Outbound internet access for LXD image downloads and package installations
 
 ## Usage
@@ -127,8 +127,8 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | primary_cpu | 4 | CPU cores allocated to the primary host VM |
 | primary_ram | 8GiB | RAM allocated to the primary host VM |
 | primary_disk | 30GiB | Root disk size for the primary host VM |
-| node_ha | 5 | Total number of child virtual machines to provision |
-| node_cpu | 3 | CPU cores allocated to each child virtual machine |
+| node_ha | 3 | Total number of child virtual machines to provision |
+| node_cpu | 4 | CPU cores allocated to each child virtual machine |
 | node_ram | 8GiB | RAM allocated to each child virtual machine |
 | node_disk | 30GiB | Root disk size for each child virtual machine |
 | node_image | ubuntu:22.04 | Base operating system image for each child virtual machine |

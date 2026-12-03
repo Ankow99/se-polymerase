@@ -1,31 +1,31 @@
 # Transcript: Juju
 
 ## Description
-A fully automated, highly available Juju orchestration environment integrated directly with MAAS. This Transcript synthesizes a primary MAAS controller, provisions a fleet of empty LXD virtual machines, enlists and commissions them as bare-metal nodes across MAAS Availability Zones, and automatically bootstraps a Juju controller cluster to take ownership of the hardware. It serves as the baseline reproducer for complex Juju-on-MAAS deployments.
+A fully automated, scalable Juju orchestration environment integrated directly with MAAS. This Transcript synthesizes a primary MAAS controller, provisions a fleet of empty LXD virtual machines, enlists and commissions them as bare-metal nodes across MAAS Availability Zones, and automatically bootstraps a Juju controller (with optional HA scaling) to take ownership of the hardware. It serves as the baseline reproducer for complex Juju-on-MAAS deployments.
 
 ## Architecture Overview
-This reproducer implements a high-availability Juju orchestration baseline using Canonical MAAS as the bare-metal provider:
+This reproducer implements a scalable, HA-capable Juju orchestration baseline using Canonical MAAS as the bare-metal provider:
 
 ### Cluster Architecture:
 - MAAS Controller (`maas-1`): Hosts the MAAS region/rack controller, local LXD client configuration, and the `juju` CLI used to bootstrap and manage the environment.
-- Juju Controller Nodes (`juju-controller-*`): Dedicated machines tagged `juju-controller` to run the Juju controller cluster (defaulting to 3 nodes for controller HA).
-- Workload Nodes (`node-*`): Generic bare-metal machines tagged `machine` (defaulting to 4 nodes), pre-allocated into the `juju-test-model` Juju model and ready for charm deployments.
+- Juju Controller Nodes (`juju-controller-*`): Dedicated machines tagged `juju-controller` to run the Juju controller (defaulting to 1 node; set `juju_ha` to 3 or higher for controller HA).
+- Workload Nodes (`node-*`): Generic bare-metal machines tagged `machine` (defaulting to 3 nodes), pre-allocated into the `juju-test-model` Juju model and ready for charm deployments.
 
 ### Network Architecture:
 - Provisioning & Management Network (`mbr0` / `maas_cidr`): Uses a single NAT-enabled LXD bridge mapped to the `jujuspace` MAAS network space. MAAS provides DHCP and DNS for PXE booting and node resolution across the cluster.
 
 ### High Availability & Availability Zones:
 - Availability Zones: Juju controllers and workload nodes are automatically distributed across MAAS Availability Zones (`AZ1` through `AZn`) matching their replica index.
-- Controller HA: With the default of `juju_ha = 3`, the pipeline bootstraps the initial controller and runs `juju enable-ha` to scale it into a 3-node HA controller cluster.
+- Controller HA: Defaults to a single controller (`juju_ha = 1`) for a lighter footprint. Setting `juju_ha` to an odd number greater than 1 (e.g., `3`) automatically runs `juju enable-ha` after bootstrap to scale into an HA controller cluster.
 
 ### Provisioning Pipeline
 All nodes are created natively via the LXD API, enlisted and commissioned in MAAS using LXD power drivers, and tagged with their roles (`juju-controller`, `machine`). The pipeline registers MAAS as a Juju cloud with API credentials, bootstraps the Juju controller cluster, creates the `juju-test-model` model, and allocates all workload machines so they are started and ready to use.
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
-- CPU: 22 cores
-- RAM: 58 GiB
-- Disk: 210 GiB
+- CPU: 19 cores
+- RAM: 38 GiB
+- Disk: 150 GiB
 - Network: Outbound internet access for LXD image downloads, MAAS image synchronization, and Juju agent downloads
 
 ## Usage
@@ -150,13 +150,13 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | maas_cpu | 4 | CPU cores allocated to the MAAS controller |
 | maas_ram | 8GiB | RAM allocated to the MAAS controller |
 | maas_disk | 30GiB | Root disk size for the MAAS controller |
-| juju_ha | 3 | Total number of Juju controller machines to provision |
-| juju_cpu | 2 | CPU cores allocated to each Juju controller |
+| juju_ha | 1 | Total number of Juju controller machines to provision |
+| juju_cpu | 3 | CPU cores allocated to each Juju controller |
 | juju_ram | 6GiB | RAM allocated to each Juju controller |
-| juju_disk | 20GiB | Root disk size for each Juju controller |
+| juju_disk | 30GiB | Root disk size for each Juju controller |
 | juju_base | ubuntu@22.04 | Operating system base used for the Juju bootstrap |
-| node_ha | 4 | Total number of standard compute machines to provision |
-| node_cpu | 3 | CPU cores allocated to each standard compute machine |
+| node_ha | 3 | Total number of standard compute machines to provision |
+| node_cpu | 4 | CPU cores allocated to each standard compute machine |
 | node_ram | 8GiB | RAM allocated to each standard compute machine |
 | node_disk | 30GiB | Root disk size for each standard compute machine |
 

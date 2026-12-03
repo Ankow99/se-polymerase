@@ -68,27 +68,27 @@
 {% set custom_os_e_disk_flavor = 10 %}              # PROMPT:OpenStack Flavor Ephemeral Disk
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 20 | RAM = 58GiB | DISK = 370GiB )
+# Total: ( CPU = 23 | RAM = 62GiB | DISK = 860GiB )
 
 # MAAS Controller
-{% set custom_maas_cpu = "2" %}                     # PROMPT:MAAS Server CPU cores
-{% set custom_maas_ram = "4GiB" %}                  # PROMPT:MAAS Server RAM
+{% set custom_maas_cpu = "4" %}                     # PROMPT:MAAS Server CPU cores
+{% set custom_maas_ram = "8GiB" %}                  # PROMPT:MAAS Server RAM
 {% set custom_maas_disk = "30GiB" %}                # PROMPT:MAAS Server Root Disk
 
 # Juju Controllers per node
-{% set custom_juju_ha = 1 %}                        # PROMPT:Number of Juju Controllers
-{% set custom_juju_cpu = "2" %}                     # PROMPT:Juju Controller CPU cores
+{% set custom_juju_ha = "1" %}                      # PROMPT:Number of Juju Controllers
+{% set custom_juju_cpu = "3" %}                     # PROMPT:Juju Controller CPU cores
 {% set custom_juju_ram = "6GiB" %}                  # PROMPT:Juju Controller RAM
-{% set custom_juju_disk = "20GiB" %}                # PROMPT:Juju Controller Root Disk
+{% set custom_juju_disk = "30GiB" %}                # PROMPT:Juju Controller Root Disk
 {% set custom_juju_base = "ubuntu@22.04" %}         # PROMPT:Juju Base
 
 # Machines Defaults per node
 {% set custom_node_ha = "4" %}                      # PROMPT:Number of Compute Nodes
 {% set custom_node_cpu = "4" %}                     # PROMPT:Compute CPU cores
 {% set custom_node_ram = "12GiB" %}                 # PROMPT:Compute RAM
-{% set custom_node_disk = "50GiB" %}                # PROMPT:Compute Root Disk
-{% set custom_node_osd_disk = "10GiB" %}            # PROMPT:Compute OSD Disk (Each)
-{% set custom_node_osd_count = 3 %}                 # PROMPT:Number of OSDs per Compute Node
+{% set custom_node_disk = "100GiB" %}               # PROMPT:Compute Root Disk
+{% set custom_node_osd_disk = "50GiB" %}            # PROMPT:Compute OSD Disk (Each)
+{% set custom_node_osd_count = "2" %}               # PROMPT:Number of OSDs per Compute Node
 
 # Juju watch trigger message and models (space separated, order matters)
 {% set custom_cluster_trigger = "-------- Deploying Ceph OSD... --------" %}
@@ -2095,7 +2095,6 @@ write_files:
     cat <<EOF > /home/{{ sys_user }}/ceph-mon.yaml
     ceph-mon:
       source: distro
-      expected-osd-count: {{ node_osd_count }}
       monitor-count: 3
     EOF
     

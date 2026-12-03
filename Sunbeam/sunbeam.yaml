@@ -85,7 +85,7 @@
 {% set custom_os_add_cos = False %}                 # PROMPT:Enable Observability Stack
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 22 | RAM = 60GiB | DISK = 310GiB )
+# Total: ( CPU = 22 | RAM = 60GiB | DISK = 290GiB )
 
 # MAAS Controller
 {% set custom_maas_cpu = "4" %}                     # PROMPT:MAAS Server CPU cores
@@ -93,24 +93,24 @@
 {% set custom_maas_disk = "30GiB" %}                # PROMPT:MAAS Server Root Disk
 
 # Juju Controllers per node
-{% set custom_juju_ha = 1 %}                        # PROMPT:Number of Juju Controllers
+{% set custom_juju_ha = "1" %}                      # PROMPT:Number of Juju Controllers
 {% set custom_juju_cpu = "3" %}                     # PROMPT:Juju Controller CPU cores
 {% set custom_juju_ram = "6GiB" %}                  # PROMPT:Juju Controller RAM
 {% set custom_juju_disk = "30GiB" %}                # PROMPT:Juju Controller Root Disk
 
 # Sunbeam Controllers per node
-{% set custom_sunbeam_ha = 1 %}                     # PROMPT:Number of Sunbeam Controllers
+{% set custom_sunbeam_ha = "1" %}                   # PROMPT:Number of Sunbeam Controllers
 {% set custom_sunbeam_cpu = "3" %}                  # PROMPT:Sunbeam Controller CPU cores
 {% set custom_sunbeam_ram = "6GiB" %}               # PROMPT:Sunbeam Controller RAM
 {% set custom_sunbeam_disk = "30GiB" %}             # PROMPT:Sunbeam Controller Root Disk
 
 # Cloud Node Defaults per node
-{% set custom_cloud_ha = 1 %}                       # PROMPT:Number of Cloud Compute Nodes
+{% set custom_cloud_ha = "1" %}                     # PROMPT:Number of Cloud Compute Nodes
 {% set custom_cloud_cpu = "12" %}                   # PROMPT:Cloud Node CPU cores
 {% set custom_cloud_ram = "40GiB" %}                # PROMPT:Cloud Node RAM
 {% set custom_cloud_disk = "100GiB" %}              # PROMPT:Cloud Node Root Disk
-{% set custom_cloud_osd_disk = "30GiB" %}           # PROMPT:Cloud Node OSD Disk (Each)
-{% set custom_cloud_osd_count = 4 %}                # PROMPT:Number of OSDs per Cloud Node
+{% set custom_cloud_osd_disk = "50GiB" %}           # PROMPT:Cloud Node OSD Disk (Each)
+{% set custom_cloud_osd_count = "2" %}              # PROMPT:Number of OSDs per Cloud Node
 
 # Juju watch trigger message and models (space separated, order matters)
 {% set custom_cluster_trigger = "-------- Configuring the cloud... --------" %}
@@ -1454,7 +1454,7 @@ write_files:
                 # Loop to create and attach multiple OSD disks
                 for i in $(seq 1 "{{ cloud_osd_count }}"); do
                     lxc storage volume create "{{ lxd_pool }}" "${HOST}-osd${i}-disk" size="{{ cloud_osd_disk }}" --type=block
-                    lxc config device add "$HOST" "osd${i}" disk pool="{{ lxd_pool }}" source="${HOST}-osd${i}-disk" io.cache=writeback
+                    lxc config device add "$HOST" "osd${i}" disk pool="{{ lxd_pool }}" source="${HOST}-osd${i}-disk" $CACHE_OPT
                 done
                 
                 # Attach Neutron networking

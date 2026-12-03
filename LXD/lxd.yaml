@@ -39,7 +39,7 @@
 {% set custom_lxd_cidr = "10.10.0.0/22" %}
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 19 | RAM = 48GiB | DISK = 180GiB )
+# Total: ( CPU = 16 | RAM = 32GiB | DISK = 120GiB )
 
 # Primary VM
 {% set custom_primary_cpu = "4" %}                  # PROMPT:Primary VM CPU cores
@@ -47,8 +47,8 @@
 {% set custom_primary_disk = "30GiB" %}             # PROMPT:Primary VM Root Disk
 
 # Machines Defaults per node
-{% set custom_node_ha = 5 %}                        # PROMPT:Number of Machines
-{% set custom_node_cpu = "3" %}                     # PROMPT:Machine CPU cores
+{% set custom_node_ha = "3" %}                      # PROMPT:Number of Machines
+{% set custom_node_cpu = "4" %}                     # PROMPT:Machine CPU cores
 {% set custom_node_ram = "8GiB" %}                  # PROMPT:Machine RAM
 {% set custom_node_disk = "30GiB" %}                # PROMPT:Machine Root Disk
 {% set custom_node_image = "ubuntu:22.04" %}        # PROMPT:Machine Image

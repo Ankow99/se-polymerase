@@ -52,7 +52,7 @@
 {% set custom_maas_ip_count = 30 %}                 # PROMPT:MAAS Reserved IP Pool Size
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 16 | RAM = 38GiB | DISK = 210GiB )
+# Total: ( CPU = 16 | RAM = 44GiB | DISK = 210GiB )
 
 # MAAS Controller
 {% set custom_maas_cpu = "4" %}                     # PROMPT:MAAS Server CPU cores
@@ -60,13 +60,13 @@
 {% set custom_maas_disk = "30GiB" %}                # PROMPT:MAAS Server Root Disk
 
 # K8S Control Plane Defaults per node
-{% set custom_control_ha = 3 %}                     # PROMPT:Number of K8S Control Planes
+{% set custom_control_ha = "3" %}                   # PROMPT:Number of K8S Control Planes
 {% set custom_control_cpu = "2" %}                  # PROMPT:Control Plane CPU cores
-{% set custom_control_ram = "4GiB" %}               # PROMPT:Control Plane RAM
+{% set custom_control_ram = "6GiB" %}               # PROMPT:Control Plane RAM
 {% set custom_control_disk = "30GiB" %}             # PROMPT:Control Plane Root Disk
 
 # K8S Worker Defaults per node
-{% set custom_worker_ha = 3 %}                      # PROMPT:Number of K8S Worker Nodes
+{% set custom_worker_ha = "3" %}                    # PROMPT:Number of K8S Worker Nodes
 {% set custom_worker_cpu = "2" %}                   # PROMPT:Worker Node CPU cores
 {% set custom_worker_ram = "6GiB" %}                # PROMPT:Worker Node RAM
 {% set custom_worker_disk = "30GiB" %}              # PROMPT:Worker Node Root Disk

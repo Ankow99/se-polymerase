@@ -8,7 +8,7 @@ This reproducer implements a standalone Canonical MAAS bare-metal provisioning e
 
 ### Cluster Architecture:
 - MAAS Controller (`maas-1`): Hosts the PostgreSQL database, MAAS region and rack controllers, local LXD client configuration, and the `maas` / `maast` CLIs for managing the fleet.
-- Bare-Metal Nodes (`node-*`): A dynamic fleet of empty virtual machines (defaulting to 5 nodes) attached to the MAAS network bridge, enlisted via PXE, commissioned into the `Ready` state, and tagged with `machine`.
+- Bare-Metal Nodes (`node-*`): A dynamic fleet of empty virtual machines (defaulting to 3 nodes) attached to the MAAS network bridge, enlisted via PXE, commissioned into the `Ready` state, and tagged with `machine`.
 
 ### Network Architecture:
 - Provisioning Network (`mbr0` / `maas_cidr`): Uses a single NAT-enabled LXD bridge mapped to the `maasspace` MAAS network space. MAAS provides DHCP and DNS on this subnet to handle PXE booting, enlistment, and node resolution.
@@ -21,9 +21,9 @@ Compute nodes are created natively via the LXD API, powered on, and PXE booted i
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
-- CPU: 19 cores
-- RAM: 48 GiB
-- Disk: 180 GiB
+- CPU: 16 cores
+- RAM: 32 GiB
+- Disk: 120 GiB
 - Network: Outbound internet access for LXD image downloads and MAAS image synchronization
 
 ## Usage
@@ -145,8 +145,8 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | maas_cpu | 4 | CPU cores allocated to the MAAS controller |
 | maas_ram | 8GiB | RAM allocated to the MAAS controller |
 | maas_disk | 30GiB | Root disk size for the MAAS controller |
-| node_ha | 5 | Total number of empty compute machines to provision |
-| node_cpu | 3 | CPU cores allocated to each compute machine |
+| node_ha | 3 | Total number of empty compute machines to provision |
+| node_cpu | 4 | CPU cores allocated to each compute machine |
 | node_ram | 8GiB | RAM allocated to each compute machine |
 | node_disk | 30GiB | Root disk size for each compute machine |
 

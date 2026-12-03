@@ -51,7 +51,7 @@
 {% set custom_maas_ip_count = 30 %}                 # PROMPT:MAAS Reserved IP Pool Size
 
 # --- Hardware Allocation ---
-# Total: ( CPU = 19 | RAM = 48GiB | DISK = 180GiB )
+# Total: ( CPU = 16 | RAM = 32GiB | DISK = 120GiB )
 
 # MAAS Controller
 {% set custom_maas_cpu = "4" %}                     # PROMPT:MAAS Server CPU cores
@@ -59,8 +59,8 @@
 {% set custom_maas_disk = "30GiB" %}                # PROMPT:MAAS Server Root Disk
 
 # Machines Defaults per node
-{% set custom_node_ha = 5 %}                        # PROMPT:Number of Machines
-{% set custom_node_cpu = "3" %}                     # PROMPT:Machine CPU cores
+{% set custom_node_ha = 3 %}                        # PROMPT:Number of Machines
+{% set custom_node_cpu = "4" %}                     # PROMPT:Machine CPU cores
 {% set custom_node_ram = "8GiB" %}                  # PROMPT:Machine RAM
 {% set custom_node_disk = "30GiB" %}                # PROMPT:Machine Root Disk
 
@@ -286,7 +286,7 @@ write_files:
   permissions: '0644'
   content: |
     if [ "$USER" = "{{ sys_user }}" ] || [ "$USER" = "root" ]; then
-        ADMIN_USER="{{ maas_user }}"
+        IS_NESTED_LXD="{{ 'true' if nested_lxd else 'false' }}"
         LXD_PROJECT="{{ lxd_project }}"
         ADMIN_USER="{{ maas_user }}"
         

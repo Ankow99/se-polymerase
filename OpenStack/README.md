@@ -27,9 +27,9 @@ Virtual machines are created via the LXD API with attached block volumes and sec
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
-- CPU: 20 cores
-- RAM: 58 GiB
-- Disk: 370 GiB
+- CPU: 23 cores
+- RAM: 62 GiB
+- Disk: 860 GiB
 - Network: Outbound internet access for LXD image downloads, MAAS image synchronization, and Juju charm deployments
 
 ## Release Generation Script
@@ -163,7 +163,7 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
 | update_n_upgrade | True | Auto Update & Upgrade base packages |
-| vm_image | ubuntu:22.04 | Base operating system image for the primary MAAS controller |
+| vm_image | ubuntu:24.04 | Base operating system image for the primary MAAS controller |
 | sys_user | ubuntu | Default system user for SSH access |
 | password | ubuntu | Password for the default system user |
 | pro_token | None | Optional Ubuntu Pro token for extended packages |
@@ -197,20 +197,20 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | os_ram_flavor | 2048 | RAM allocation for the default Nova flavor |
 | os_disk_flavor | 10 | Disk allocation for the default Nova flavor |
 | os_e_disk_flavor | 10 | Ephemeral disk allocation for the default Nova flavor |
-| maas_cpu | 2 | CPU cores allocated to the MAAS controller |
-| maas_ram | 4GiB | RAM allocated to the MAAS controller |
+| maas_cpu | 4 | CPU cores allocated to the MAAS controller |
+| maas_ram | 8GiB | RAM allocated to the MAAS controller |
 | maas_disk | 30GiB | Root disk size for the MAAS controller |
 | juju_ha | 1 | Total number of Juju controller machines to provision |
-| juju_cpu | 2 | CPU cores allocated to each Juju controller |
+| juju_cpu | 3 | CPU cores allocated to each Juju controller |
 | juju_ram | 6GiB | RAM allocated to each Juju controller |
-| juju_disk | 20GiB | Root disk size for each Juju controller |
+| juju_disk | 30GiB | Root disk size for each Juju controller |
 | juju_base | ubuntu@22.04 | Operating system base used for the Juju bootstrap |
 | node_ha | 4 | Total number of OpenStack machines to provision (minimum 3) |
 | node_cpu | 4 | CPU cores allocated to each OpenStack machine |
 | node_ram | 12GiB | RAM allocated to each OpenStack machine |
-| node_disk | 50GiB | Root disk size for each OpenStack machine |
-| node_osd_disk | 10GiB | Size of each attached Ceph OSD volume |
-| node_osd_count | 3 | Number of Ceph OSD volumes to attach per OpenStack machine |
+| node_disk | 100GiB | Root disk size for each OpenStack machine |
+| node_osd_disk | 50GiB | Size of each attached Ceph OSD volume |
+| node_osd_count | 2 | Number of Ceph OSD volumes to attach per OpenStack machine |
 
 ---
 
