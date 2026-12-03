@@ -1,0 +1,96 @@
+# ==========================================
+# Polymerase Sunbeam Testflinger deployment configuration
+# ==========================================
+# Payload: sunbeam.yaml
+# Machine: gears
+# ==========================================
+# ABOUT THIS FILE:
+#   Pre-configured deployment template tuned for the 'gears'
+#   Canonical Testflinger bare-metal host. Pass this file to the synth
+#   script using '-c' (and '-y' for unattended runs) to bypass prompts.
+#
+# NOTE ON SIZING:
+#   Hardware allocations, HA node counts, and enabled addons in this file
+#   are sized to fit this machine's CPU, RAM, and disk envelope. Refer to
+#   Sunbeam/README.md for the full Testflinger host capacity matrix.
+#
+# SYNTAX RULES:
+#   - Remove or comment out a key (#) to fall back to cloud-init defaults.
+#   - Setting a value to "" leaves optional/clearable fields empty (such as
+#     tld, pro_token, hostname, sunbeam_revision, or non-TLS API hostnames),
+#     auto-generates empty IDs/bridges, and falls back to defaults for
+#     mandatory variables that cannot be empty.
+# ==========================================
+
+deploy_id: "gears"
+lxd_project: "sunbeam-gears"
+nested_lxd: "false"
+maas_snap: "true"
+update_n_upgrade: "True"
+max_retries: "3"
+vm_image: "ubuntu:24.04"
+sys_user: "gears"
+password: "ubuntu"
+pro_token: ""
+hostname: ""
+tld: "gearsdomain"
+timezone: "America/New_York"
+lxd_channel: "5.21/stable"
+maas_channel: "3.7/stable"
+sunbeam_channel: "2024.1/stable"
+sunbeam_revision: ""
+lxd_pool: "default"
+maas_user: "admin"
+maas_password: "admin"
+maas_email: "admin@email.com"
+maas_images: "noble"
+maas_space: "gearsspace"
+maas_dns: "8.8.8.8"
+maas_bridge: "mbr-0"
+maas_cidr: "10.0.0.0/16"
+maas_ip_count: "100"
+os_deployment: "gearssun"
+os_multi_mysql: "False"
+os_run_demo: "True"
+os_neutron_bridge: "nbr-0"
+os_neutron_cidr: "10.10.0.0/16"
+os_pub_api_ip_count: "200"
+os_int_api_ip_count: "200"
+os_pub_api_hostname: "pub"
+os_int_api_hostname: "int"
+os_rgw_api_hostname: "rgw"
+os_add_vault: "True"
+os_add_tls: "True"
+os_add_barbican: "True"
+os_add_octavia: "True"
+os_add_amphora: "True"
+os_add_masakari: "True"
+os_add_heat: "True"
+os_add_designate: "True"
+os_add_magnum: "True"
+os_add_ldap: "True"
+os_add_images: "True"
+os_add_watcher: "True"
+os_add_telemetry: "True"
+os_add_manila: "True"
+os_add_maintenance: "True"
+os_add_tempest: "True"
+os_add_cos: "True"
+maas_cpu: "4"
+maas_ram: "12GiB"
+maas_disk: "30GiB"
+juju_ha: "3"
+juju_cpu: "2"
+juju_ram: "8GiB"
+juju_disk: "30GiB"
+sunbeam_ha: "3"
+sunbeam_cpu: "2"
+sunbeam_ram: "8GiB"
+sunbeam_disk: "30GiB"
+cloud_ha: "3"
+cloud_cpu: "14"
+cloud_ram: "48GiB"
+cloud_disk: "200GiB"
+cloud_osd_disk: "56GiB"
+cloud_osd_count: "3"
+

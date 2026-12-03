@@ -2,10 +2,10 @@
 # Polymerase Sunbeam Testflinger deployment configuration
 # ==========================================
 # Payload: sunbeam.yaml
-# Machine: <MACHINE_NAME>
+# Machine: rockman
 # ==========================================
 # ABOUT THIS FILE:
-#   Pre-configured deployment template tuned for the '<MACHINE_NAME>'
+#   Pre-configured deployment template tuned for the 'rockman'
 #   Canonical Testflinger bare-metal host. Pass this file to the synth
 #   script using '-c' (and '-y' for unattended runs) to bypass prompts.
 #
