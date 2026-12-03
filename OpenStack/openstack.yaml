@@ -2230,44 +2230,33 @@ write_files:
     # Generate openrc
     echo -e "\n${BYELLOW}-------- Set openrc... --------${NC}\n"
     
-    cat <<'EOF' > /home/{{ sys_user }}/openrc
-    # Navigate Juju 2.9/3.x
-    JUJU_VERSION=$(juju version | cut -c 1)
+    SNAP_USER_DIR="/home/{{ sys_user }}/snap/openstackclients/common"
+    ROOT_CA="${SNAP_USER_DIR}/root-ca.crt"
+    $RUN_AS_LOGIN mkdir -p "$SNAP_USER_DIR"
     
-    if [ $JUJU_VERSION -eq 2 ]; then
-        RUN="run"
+    $RUN_AS_LOGIN juju-compat exec --unit vault/leader "leader-get root-ca" | tr -d '\r' > "$ROOT_CA"
+    chown {{ sys_user }}:{{ sys_user }} "$ROOT_CA"
+    chmod 644 "$ROOT_CA"
+    
+    KEYSTONE_VIP=$($RUN_AS_LOGIN juju config keystone vip | tr -d '\r' | awk '{print $1}')
+    if [ -n "$KEYSTONE_VIP" ]; then
+        KEYSTONE_IP="$KEYSTONE_VIP"
     else
-        RUN="exec"
+        KEYSTONE_IP=$($RUN_AS_LOGIN juju-compat exec --unit keystone/leader "network-get --bind-address public" | tr -d '\r' | xargs)
     fi
     
-    # Place the cloud's CA certificate in a file readable by the openstackclients snap
-    _snap_user_dir=/home/{{ sys_user }}/snap/openstackclients/common
-    if [ ! -d $_snap_user_dir ]; then
-        mkdir -p $_snap_user_dir
-    fi
-    _root_ca=$_snap_user_dir/root-ca.crt
-    juju ${RUN} -u vault/leader -- 'leader-get root-ca' | tee $_root_ca >/dev/null 2>&1
+    ADMIN_PASS=$($RUN_AS_LOGIN juju-compat exec --unit keystone/leader "leader-get admin_passwd" | tr -d '\r' | xargs)
     
-    # Find an IP address for Keystone
-    _keystone_vip=$(juju config keystone vip)
-    if [ -n "$_keystone_vip" ]; then
-        _keystone_ip=$(echo $_keystone_vip | awk '{print $1}')
-    else
-        _keystone_ip=$(juju ${RUN} -u keystone/leader -- 'network-get --bind-address public')
-    fi
-    
-    # Query for the Keystone admin password
-    _password=$(juju ${RUN} -u keystone/leader -- 'leader-get admin_passwd')
-    
+    cat <<EOF > /home/{{ sys_user }}/openrc
     # Unset possible undercloud environment variables
-    unset "${!OS_*}"
+    unset "\${!OS_*}"
     
     # Set the OpenStack environment variables
     export OS_AUTH_PROTOCOL=https
-    export OS_CACERT=${_root_ca}
-    export OS_AUTH_URL=${OS_AUTH_PROTOCOL:-http}://${_keystone_ip}:5000/v3
+    export OS_CACERT=${ROOT_CA}
+    export OS_AUTH_URL=https://${KEYSTONE_IP}:5000/v3
     export OS_USERNAME=admin
-    export OS_PASSWORD=${_password}
+    export OS_PASSWORD='${ADMIN_PASS}'
     export OS_USER_DOMAIN_NAME=admin_domain
     export OS_PROJECT_DOMAIN_NAME=admin_domain
     export OS_PROJECT_NAME=admin
@@ -2280,6 +2269,7 @@ write_files:
     EOF
     
     chown {{ sys_user }}:{{ sys_user }} /home/{{ sys_user }}/openrc
+    chmod 600 /home/{{ sys_user }}/openrc
     
     # Configure OpenStack resources
     echo -e "\n${BYELLOW}-------- Configure OpenStack... --------${NC}\n"

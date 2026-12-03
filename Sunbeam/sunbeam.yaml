@@ -2483,7 +2483,7 @@ write_files:
         wait_for_app "masakari"
         
         echo "Applying workaround for MicroOVN bug LP#2147411..."
-        $RUN_AS_LOGIN juju exec -m openstack-machines -a openstack-hypervisor "sudo snap disconnect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap disconnect openstack-hypervisor:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-hypervisor:ovn-chassis microovn:ovn-chassis"
+        $RUN_AS_LOGIN juju exec -m openstack-machines -a openstack-hypervisor -- "sudo snap disconnect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap disconnect openstack-hypervisor:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-hypervisor:ovn-chassis microovn:ovn-chassis"
     fi
 {% endif %}
     
