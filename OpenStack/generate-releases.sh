@@ -13,21 +13,21 @@ mkdir -p "$OUTPUT_DIR"
 # ==============================================================================================================
 RELEASES=(
     # Ubuntu 20.04 (Focal)
-    "ubuntu:22.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | ussuri    octopus  22.03  8.0   3.8    1.7"
-    "ubuntu:22.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | victoria  octopus  22.03  8.0   3.8    1.7"
-    "ubuntu:22.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | wallaby   pacific  22.03  8.0   3.8    1.7"
-    "ubuntu:22.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | xena      pacific  22.03  8.0   3.8    1.7"
-    "ubuntu:22.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | yoga      quincy   22.03  8.0   3.8    1.7"
+    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | ussuri    octopus  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | victoria  octopus  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | wallaby   pacific  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | xena      pacific  22.03  8.0   3.8    1.7"
+    "ubuntu:24.04 5.21 | 3.7  focal  | 2.9  ubuntu@20.04 | yoga      quincy   22.03  8.0   3.8    1.7"
 
     # Ubuntu 22.04 (Jammy)
-    "ubuntu:22.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | yoga      quincy   22.03  8.0   3.9    1.8"
-    "ubuntu:22.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | zed       quincy   22.09  8.0   3.9    1.8"
-    "ubuntu:22.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.1    quincy   23.03  8.0   3.9    1.8"
-    "ubuntu:22.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.2    reef     23.09  8.0   3.9    1.8"
-    "ubuntu:22.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2024.1    squid    24.03  8.0   3.9    1.8"
+    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | yoga      quincy   22.03  8.0   3.9    1.8"
+    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | zed       quincy   22.09  8.0   3.9    1.8"
+    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.1    quincy   23.03  8.0   3.9    1.8"
+    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2023.2    reef     23.09  8.0   3.9    1.8"
+    "ubuntu:24.04 5.21 | 3.7  jammy  | 3.6  ubuntu@22.04 | 2024.1    squid    24.03  8.0   3.9    1.8"
 
     # Ubuntu 24.04 (Noble)
-    "ubuntu:22.04 5.21 | 3.7  noble  | 3.6  ubuntu@24.04 | 2024.1    squid    24.03  8.0   3.12   1.8"
+    "ubuntu:24.04 5.21 | 3.7  noble  | 3.6  ubuntu@24.04 | 2024.1    squid    24.03  8.0   3.12   1.8"
 )
 
 echo "Generating Charmed OpenStack release configs in '$OUTPUT_DIR'..."
