@@ -228,6 +228,214 @@ get_status_color() {
     esac
 }
 
+get_default() {
+    grep -E "^\s*\{\%\s*set\s+custom_$1\s*=" "$CLOUD_INIT" | head -n 1 | sed -E 's/[[:space:]]*%\}.*//; s/^[^=]*=[[:space:]]*//; s/^"//; s/"$//'
+}
+
+extract_num() {
+    local val
+    val=$(echo "$1" | sed -E 's/[^0-9]//g')
+    echo "${val:-0}" # Safely fallback to 0 if empty
+}
+
+pause_to_continue() {
+    local prompt_msg="$1"
+    
+    # Auto-continue if -y flag was passed
+    if [ "$ACCEPT_DEFAULTS" = true ]; then
+        return 0
+    fi
+    
+    echo -ne "${prompt_msg} "
+    read -r </dev/tty || true
+}
+
+confirm_or_abort() {
+    local prompt_msg="$1"
+
+    # Auto-confirm if -y flag was passed
+    if [ "$ACCEPT_DEFAULTS" = true ]; then
+        return 0
+    fi
+
+    echo -ne "${prompt_msg} [y/N]: "
+    read -r confirm_input </dev/tty
+    if [[ ! "$confirm_input" =~ ^[Yy]$ ]]; then
+        echo ""
+        echo -e "${BRED}Action aborted by user. Exiting.${NC}"
+        exit 1
+    fi
+}
+
+dependency_check() {
+    local ACCEPT_DEFAULTS="${1:-$ACCEPT_DEFAULTS}"
+    local sudo_cmd=""
+    [ "$EUID" -ne 0 ] && sudo_cmd="sudo"
+    
+    # Pre-evaluate the storage backend, hunt for a completely empty raw disk (no partitions, not mounted)
+    local lxd_storage_driver="$LXD_NON_SPARE_DRIVER"
+    local spare_disk
+    spare_disk=$(lsblk -ndo NAME,TYPE | awk '$2=="disk"{print $1}' | while read -r dev; do
+        # Skip virtual devices like zram, loop, etc
+        if [[ "$dev" == zram* ]] || [[ "$dev" == loop* ]] || [[ "$dev" == sr* ]]; then
+            continue
+        fi
+        
+        if ! lsblk -n "/dev/$dev" | grep -q "part"; then
+            echo "/dev/$dev"
+            break
+        fi
+    done)
+    
+    # Verify it's greater than 500 GiB
+    local spare_size_gib=0
+    if [ -n "$spare_disk" ]; then
+        spare_size_gib=$(lsblk -bndo SIZE "$spare_disk" | awk '{printf "%.0f", $1/1073741824}')
+        if [ "$spare_size_gib" -ge 500 ]; then
+            lxd_storage_driver="$LXD_SPARE_DRIVER"
+        else
+            spare_disk="" # Too small, reject it
+        fi
+    fi
+    
+    # Check for missing apt packages
+    local missing_apt=()
+    local cmd
+    for cmd in jq openssl python3 ssh base64 awk sed; do
+        if ! command -v "$cmd" &> /dev/null; then
+            missing_apt+=("$cmd")
+        fi
+    done
+    
+    # Check for the utility of the selected backend
+    if [ "$lxd_storage_driver" = "lvm" ] && ! command -v lvm &> /dev/null; then
+        missing_apt+=("lvm2")
+    elif [ "$lxd_storage_driver" = "zfs" ] && ! command -v zfs &> /dev/null; then
+        missing_apt+=("zfsutils-linux")
+    fi
+    
+    # Check if LXD is missing or uninitialized (use --format csv so missing jq doesn't falsely trigger init)
+    local needs_lxd_snap=false
+    local needs_lxd_init=false
+    
+    if ! snap list lxd &> /dev/null; then
+        needs_lxd_snap=true
+        needs_lxd_init=true
+    elif [ -z "$(lxc storage list --format csv 2>/dev/null)" ]; then
+        needs_lxd_init=true
+    fi
+    
+    if [ ${#missing_apt[@]} -gt 0 ] || [ "$needs_lxd_snap" = true ] || [ "$needs_lxd_init" = true ]; then
+        echo ""
+        echo -e "${BYELLOW}-> Environment Setup Required${NC}"
+        echo ""
+        [ ${#missing_apt[@]} -gt 0 ] && echo -e "Missing packages: ${BRED}${missing_apt[*]}${NC}"
+        [ "$needs_lxd_snap" = true ] && echo -e "Missing snap: ${BRED}lxd${NC}"
+        [ "$needs_lxd_init" = true ] && echo -e "Status: ${BYELLOW}LXD requires initialization${NC}"
+        echo ""
+        
+        confirm_or_abort "Would you like to automatically install dependencies and initialize LXD with '${lxd_storage_driver}' backend?"
+        echo ""
+        
+        # 1. Install APT dependencies
+        if [ ${#missing_apt[@]} -gt 0 ]; then
+            echo -e "${BYELLOW}-> Installing missing dependencies...${NC}"
+            echo ""
+            $sudo_cmd apt-get update >/dev/null 2>&1
+            $sudo_cmd apt-get install -y "${missing_apt[@]}"
+            echo ""
+        fi
+        
+        # 2. Install LXD snap if missing
+        if [ "$needs_lxd_snap" = true ]; then
+            echo -e "${BYELLOW}-> Installing LXD snap:${NC} ${HOST_LXD_CHANNEL}"
+            echo ""
+            $sudo_cmd snap install lxd --channel="${HOST_LXD_CHANNEL}"
+            echo ""
+        fi
+        
+        # 3. Initialize LXD
+        if [ "$needs_lxd_init" = true ]; then
+            echo -e "${BYELLOW}-> Initializing LXD with '${NC}${lxd_storage_driver}${BYELLOW}' storage backend...${NC}"
+            echo ""
+            
+            # Sleep to ensure the snap daemon is fully ready after fresh install
+            sleep 3
+            
+            # Base initialization array
+            local init_cmd=(lxd init --auto --storage-backend="${lxd_storage_driver}")
+            
+            if [ -n "$spare_disk" ] && [ "$lxd_storage_driver" != "dir" ]; then
+                echo -e "Found bare-metal secondary disk '${spare_disk}' (${spare_size_gib} GiB). Feeding it to LXD..."
+                init_cmd+=("--storage-create-device=${spare_disk}")
+            else
+                if [ -n "$spare_disk" ] && [ "$lxd_storage_driver" = "dir" ]; then
+                    echo -e "Directory backend selected; ignoring raw block device '${spare_disk}'..."
+                else
+                    echo -e "No suitable spare disk found. Falling back to '${lxd_storage_driver}'..."
+                fi
+                
+                # Calculate 95% of available disk space on / (in GiB)
+                local free_space_gib
+                free_space_gib=$(df -BG / | awk 'NR==2 {print $4}' | sed -E 's/[^0-9]//g')
+                local loop_size=$(( free_space_gib * 95 / 100 ))
+                
+                if [ "$loop_size" -lt 10 ]; then
+                    echo -e "${BRED}Error: Less than '10 GiB' of free space available to allocate to LXD!${NC}"
+                    echo ""
+                    exit 1
+                fi
+                
+                if [ "$lxd_storage_driver" != "dir" ]; then
+                    echo -e "Allocating '${loop_size} GiB' sparse loop device for '${lxd_storage_driver}' pool..."
+                    init_cmd+=("--storage-create-loop=${loop_size}")
+                else
+                    echo -e "Using directory backend on root filesystem..."
+                fi
+            fi
+            
+            # Execute the dynamic initialization command
+            if ! $sudo_cmd "${init_cmd[@]}"; then
+                echo ""
+                echo -e "${BRED}Error: Failed to auto-initialize LXD. Please run '${NC}${init_cmd[*]}${BRED}' manually and try again.${NC}"
+                echo ""
+                exit 1
+            fi
+            
+            # Apply ZFS optimizations if ZFS was selected as either backend
+            if [ "$lxd_storage_driver" = "zfs" ]; then
+                $sudo_cmd zpool set autotrim=on default 2>/dev/null || true
+                echo 2147483648 | $sudo_cmd tee /sys/module/zfs/parameters/zfs_arc_max >/dev/null
+                echo "options zfs zfs_arc_max=2147483648" | $sudo_cmd tee /etc/modprobe.d/zfs.conf >/dev/null
+            fi
+            
+            echo -e "LXD initialized successfully."
+            echo ""
+        fi
+    fi
+    
+    # Ensure LXD is listening on 8443 even if previously initialized
+    local current_addr
+    current_addr=$(lxc config get core.https_address 2>/dev/null)
+    
+    # Check if it's either empty OR doesn't end in :8443
+    if [[ "$current_addr" != *":8443" ]]; then
+        if [ -z "$current_addr" ]; then
+            echo -e "${BYELLOW}-> LXD is not listening on the network. Configuring to port 8443...${NC}"
+        else
+            echo -e "${BYELLOW}-> LXD is listening on '${NC}${current_addr}${BYELLOW}' instead of port 8443. Reconfiguring...${NC}"
+        fi
+        
+        # Override to listen on all interfaces on port 8443
+        if ! lxc config set core.https_address ":8443"; then
+            echo -e "${BRED}Error: Failed to configure LXD port. You may need to run this command manually or check your lxd group permissions.${NC}"
+            echo ""
+            exit 1
+        fi
+        echo ""
+    fi
+}
+
 # ==========================================
 # MANAGEMENT SUBCOMMANDS
 # ==========================================
@@ -260,6 +468,8 @@ EOF
                 ;;
         esac
     done
+    
+    dependency_check
     
     local projects_json
     projects_json=$(lxc project list --format json 2>/dev/null)
@@ -421,6 +631,8 @@ EOF
         esac
     done
     
+    dependency_check
+    
     local proj
     proj=$(resolve_lab "$target") || exit 1
     
@@ -517,6 +729,8 @@ EOF
         esac
     done
     
+    dependency_check
+    
     local proj
     proj=$(resolve_lab "$target") || exit 1
     
@@ -608,6 +822,8 @@ EOF
                 ;;
         esac
     done
+    
+    dependency_check
     
     local proj
     proj=$(resolve_lab "$target") || exit 1
@@ -719,6 +935,8 @@ EOF
                 ;;
         esac
     done
+    
+    dependency_check "$skip_confirm"
     
     local proj
     proj=$(resolve_lab "$target") || exit 1
@@ -1277,45 +1495,6 @@ emergency_rollback() {
     fi
 }
 
-get_default() {
-    grep -E "^\s*\{\%\s*set\s+custom_$1\s*=" "$CLOUD_INIT" | head -n 1 | sed -E 's/[[:space:]]*%\}.*//; s/^[^=]*=[[:space:]]*//; s/^"//; s/"$//'
-}
-
-extract_num() {
-    local val
-    val=$(echo "$1" | sed -E 's/[^0-9]//g')
-    echo "${val:-0}" # Safely fallback to 0 if empty
-}
-
-pause_to_continue() {
-    local prompt_msg="$1"
-    
-    # Auto-continue if -y flag was passed
-    if [ "$ACCEPT_DEFAULTS" = true ]; then
-        return 0
-    fi
-    
-    echo -ne "${prompt_msg} "
-    read -r </dev/tty || true
-}
-
-confirm_or_abort() {
-    local prompt_msg="$1"
-
-    # Auto-confirm if -y flag was passed
-    if [ "$ACCEPT_DEFAULTS" = true ]; then
-        return 0
-    fi
-
-    echo -ne "${prompt_msg} [y/N]: "
-    read -r confirm_input </dev/tty
-    if [[ ! "$confirm_input" =~ ^[Yy]$ ]]; then
-        echo ""
-        echo -e "${BRED}Action aborted by user. Exiting.${NC}"
-        exit 1
-    fi
-}
-
 stop_poller_and_clean() {
     if [ -n "$POLLER_PID" ]; then
         kill "$POLLER_PID" 2>/dev/null || true
@@ -1864,7 +2043,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ==========================================
-# POSITIONAL ARGUMENT RESOLUTION
+# POSITIONAL ARGUMENT RESOLUTION & CHECK
 # ==========================================
 
 # Resolve the Cloud-Init Payload File
@@ -1948,167 +2127,7 @@ HORIZON_LOCAL_PORT=$(( 55000 + PORT_OFFSET ))
 # INITIAL DEPENDENCY CHECK
 # ==========================================
 
-# Determine if sudo is needed
-SUDO_CMD=""
-[ "$EUID" -ne 0 ] && SUDO_CMD="sudo"
-
-# Pre-evaluate the storage backend, hunt for a completely empty raw disk (no partitions, not mounted)
-LXD_STORAGE_DRIVER="$LXD_NON_SPARE_DRIVER"
-SPARE_DISK=$(lsblk -ndo NAME,TYPE | awk '$2=="disk"{print $1}' | while read -r dev; do
-    # Skip virtual devices like zram, loop, etc
-    if [[ "$dev" == zram* ]] || [[ "$dev" == loop* ]] || [[ "$dev" == sr* ]]; then
-        continue
-    fi
-    
-    if ! lsblk -n "/dev/$dev" | grep -q "part"; then
-        echo "/dev/$dev"
-        break
-    fi
-done)
-
-# Verify it's greater than 500 GiB
-if [ -n "$SPARE_DISK" ]; then
-    SPARE_SIZE_GIB=$(lsblk -bndo SIZE "$SPARE_DISK" | awk '{printf "%.0f", $1/1073741824}')
-    if [ "$SPARE_SIZE_GIB" -ge 500 ]; then
-        LXD_STORAGE_DRIVER="$LXD_SPARE_DRIVER"
-    else
-        SPARE_DISK="" # Too small, reject it
-    fi
-fi
-
-# Check for missing apt packages
-MISSING_APT=()
-for cmd in jq openssl python3 ssh base64 awk sed; do
-    if ! command -v "$cmd" &> /dev/null; then
-        MISSING_APT+=("$cmd")
-    fi
-done
-
-# Check for the utility of the selected backend
-if [ "$LXD_STORAGE_DRIVER" = "lvm" ] && ! command -v lvm &> /dev/null; then
-    MISSING_APT+=("lvm2")
-elif [ "$LXD_STORAGE_DRIVER" = "zfs" ] && ! command -v zfs &> /dev/null; then
-    MISSING_APT+=("zfsutils-linux")
-fi
-
-# Check if LXD is missing or uninitialized
-NEEDS_LXD_SNAP=false
-NEEDS_LXD_INIT=false
-
-if ! snap list lxd &> /dev/null; then
-    NEEDS_LXD_SNAP=true
-    NEEDS_LXD_INIT=true
-elif ! lxc storage list --format json | jq -e 'length > 0' > /dev/null 2>&1; then
-    NEEDS_LXD_INIT=true
-fi
-
-# If anything is missing or uninitialized, handle it explicitly
-if [ ${#MISSING_APT[@]} -gt 0 ] || [ "$NEEDS_LXD_SNAP" = true ] || [ "$NEEDS_LXD_INIT" = true ]; then
-    echo -e "${BYELLOW}-> Environment Setup Required${NC}"
-    echo ""
-    [ ${#MISSING_APT[@]} -gt 0 ] && echo -e "Missing packages: ${BRED}${MISSING_APT[*]}${NC}"
-    [ "$NEEDS_LXD_SNAP" = true ] && echo -e "Missing snap: ${BRED}lxd${NC}"
-    [ "$NEEDS_LXD_INIT" = true ] && echo -e "Status: ${BYELLOW}LXD requires initialization${NC}"
-    echo ""
-    
-    confirm_or_abort "Would you like to automatically install dependencies and initialize LXD with '${LXD_STORAGE_DRIVER}' backend?"
-    echo ""
-    
-    # 1. Install APT dependencies
-    if [ ${#MISSING_APT[@]} -gt 0 ]; then
-        echo -e "${BYELLOW}-> Installing missing dependencies...${NC}"
-        echo ""
-        $SUDO_CMD apt-get update >/dev/null 2>&1
-        $SUDO_CMD apt-get install -y "${MISSING_APT[@]}"
-        echo ""
-    fi
-    
-    # 2. Install LXD snap if missing
-    if [ "$NEEDS_LXD_SNAP" = true ]; then
-        echo -e "${BYELLOW}-> Installing LXD snap:${NC} ${HOST_LXD_CHANNEL}"
-        echo ""
-        $SUDO_CMD snap install lxd --channel="${HOST_LXD_CHANNEL}"
-        echo ""
-    fi
-    
-    # 3. Initialize LXD
-    if [ "$NEEDS_LXD_INIT" = true ]; then
-        echo -e "${BYELLOW}-> Initializing LXD with '${NC}${LXD_STORAGE_DRIVER}${BYELLOW}' storage backend...${NC}"
-        echo ""
-        
-        # Sleep to ensure the snap daemon is fully ready after fresh install
-        sleep 3
-        
-        # Base initialization array
-        INIT_CMD=(lxd init --auto --storage-backend="${LXD_STORAGE_DRIVER}")
-        
-        if [ -n "$SPARE_DISK" ] && [ "$LXD_STORAGE_DRIVER" != "dir" ]; then
-            echo -e "Found bare-metal secondary disk '${SPARE_DISK}' (${SPARE_SIZE_GIB} GiB). Feeding it to LXD..."
-            INIT_CMD+=("--storage-create-device=${SPARE_DISK}")
-        else
-            if [ -n "$SPARE_DISK" ] && [ "$LXD_STORAGE_DRIVER" = "dir" ]; then
-                echo -e "Directory backend selected; ignoring raw block device '${SPARE_DISK}'..."
-            else
-                echo -e "No suitable spare disk found. Falling back to '${LXD_STORAGE_DRIVER}'..."
-            fi
-            
-            # Calculate 95% of available disk space on / (in GiB)
-            FREE_SPACE_GIB=$(df -BG / | awk 'NR==2 {print $4}' | sed -E 's/[^0-9]//g')
-            LOOP_SIZE=$(( FREE_SPACE_GIB * 95 / 100 ))
-            
-            if [ "$LOOP_SIZE" -lt 10 ]; then
-                echo -e "${BRED}Error: Less than '10 GiB' of free space available to allocate to LXD!${NC}"
-                echo ""
-                exit 1
-            fi
-            
-            if [ "$LXD_STORAGE_DRIVER" != "dir" ]; then
-                echo -e "Allocating '${LOOP_SIZE} GiB' sparse loop device for '${LXD_STORAGE_DRIVER}' pool..."
-                INIT_CMD+=("--storage-create-loop=${LOOP_SIZE}")
-            else
-                echo -e "Using directory backend on root filesystem..."
-            fi
-        fi
-        
-        # Execute the dynamic initialization command
-        if ! $SUDO_CMD "${INIT_CMD[@]}"; then
-            echo ""
-            echo -e "${BRED}Error: Failed to auto-initialize LXD. Please run '${NC}${INIT_CMD[*]}${BRED}' manually and try again.${NC}"
-            echo ""
-            exit 1
-        fi
-        
-        # Apply ZFS optimizations if ZFS was selected as either backend
-        if [ "$LXD_STORAGE_DRIVER" = "zfs" ]; then
-            $SUDO_CMD zpool set autotrim=on default 2>/dev/null || true
-            echo 2147483648 | $SUDO_CMD tee /sys/module/zfs/parameters/zfs_arc_max >/dev/null
-            echo "options zfs zfs_arc_max=2147483648" | $SUDO_CMD tee /etc/modprobe.d/zfs.conf >/dev/null
-        fi
-        
-        echo -e "LXD initialized successfully."
-        echo ""
-    fi
-fi
-
-# Ensure it is listening on 8443 even if it was previously initialized
-CURRENT_ADDR=$(lxc config get core.https_address)
-
-# Check if it's either empty OR doesn't end in :8443
-if [[ "$CURRENT_ADDR" != *":8443" ]]; then
-    if [ -z "$CURRENT_ADDR" ]; then
-        echo -e "${BYELLOW}-> LXD is not listening on the network. Configuring to port 8443...${NC}"
-    else
-        echo -e "${BYELLOW}-> LXD is listening on '${NC}${CURRENT_ADDR}${BYELLOW}' instead of port 8443. Reconfiguring...${NC}"
-    fi
-    
-    # Override to listen on all interfaces on port 8443
-    if ! lxc config set core.https_address ":8443"; then
-        echo -e "${BRED}Error: Failed to configure LXD port. You may need to run this command manually or check your lxd group permissions.${NC}"
-        echo ""
-        exit 1
-    fi
-    echo ""
-fi
+dependency_check
 
 # ==========================================
 # EARLY ARCHITECTURE & SSH RESOLUTION
