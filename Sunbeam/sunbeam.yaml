@@ -71,16 +71,16 @@
 {% set custom_os_add_barbican = False %}            # PROMPT:Enable Barbican
 {% set custom_os_add_octavia = False %}             # PROMPT:Enable Octavia
 {% set custom_os_add_amphora = False %}             # PROMPT:Enable Octavia Amphora
+{% set custom_os_add_magnum = False %}              # PROMPT:Enable Magnum
+{% set custom_os_add_telemetry = False %}           # PROMPT:Enable Ceilometer/Aodh
+{% set custom_os_add_watcher = False %}             # PROMPT:Enable Watcher
+{% set custom_os_add_maintenance = False %}         # PROMPT:Enable Maintenance Mode
 {% set custom_os_add_masakari = False %}            # PROMPT:Enable Masakari
 {% set custom_os_add_heat = False %}                # PROMPT:Enable Heat
 {% set custom_os_add_designate = False %}           # PROMPT:Enable Designate
-{% set custom_os_add_magnum = False %}              # PROMPT:Enable Magnum
+{% set custom_os_add_manila = False %}              # PROMPT:Enable Manila
 {% set custom_os_add_ldap = False %}                # PROMPT:Enable LDAP
 {% set custom_os_add_images = False %}              # PROMPT:Enable Images Sync
-{% set custom_os_add_watcher = False %}             # PROMPT:Enable Watcher
-{% set custom_os_add_telemetry = False %}           # PROMPT:Enable Ceilometer/Aodh
-{% set custom_os_add_manila = False %}              # PROMPT:Enable Manila
-{% set custom_os_add_maintenance = False %}         # PROMPT:Enable Maintenance Mode
 {% set custom_os_add_tempest = False %}             # PROMPT:Enable Tempest
 {% set custom_os_add_cos = False %}                 # PROMPT:Enable Observability Stack
 
@@ -179,26 +179,28 @@
 {% set os_neutron_cidr = meta.get("os_neutron_cidr") or custom_os_neutron_cidr %}
 {% set os_pub_api_ip_count = meta.get("os_pub_api_ip_count") | default(custom_os_pub_api_ip_count, true) | int %}
 {% set os_int_api_ip_count = meta.get("os_int_api_ip_count") | default(custom_os_int_api_ip_count, true) | int %}
+{% set os_pub_api_hostname = meta.get("os_pub_api_hostname") if meta.get("os_pub_api_hostname") is not none else custom_os_pub_api_hostname %}
+{% set os_int_api_hostname = meta.get("os_int_api_hostname") if meta.get("os_int_api_hostname") is not none else custom_os_int_api_hostname %}
+{% set os_rgw_api_hostname = meta.get("os_rgw_api_hostname") if meta.get("os_rgw_api_hostname") is not none else custom_os_rgw_api_hostname %}
+{% set os_manifest_b64 = meta.get("os_manifest_b64") %}
 
 {% set os_add_vault = meta.get("os_add_vault") | default(custom_os_add_vault, true) | string | lower == "true" %}
 {% set os_add_tls = meta.get("os_add_tls") | default(custom_os_add_tls, true) | string | lower == "true" %}
 {% set os_add_barbican = meta.get("os_add_barbican") | default(custom_os_add_barbican, true) | string | lower == "true" %}
 {% set os_add_octavia = meta.get("os_add_octavia") | default(custom_os_add_octavia, true) | string | lower == "true" %}
 {% set os_add_amphora = meta.get("os_add_amphora") | default(custom_os_add_amphora, true) | string | lower == "true" %}
+{% set os_add_magnum = meta.get("os_add_magnum") | default(custom_os_add_magnum, true) | string | lower == "true" %}
+{% set os_add_telemetry = meta.get("os_add_telemetry") | default(custom_os_add_telemetry, true) | string | lower == "true" %}
+{% set os_add_watcher = meta.get("os_add_watcher") | default(custom_os_add_watcher, true) | string | lower == "true" %}
+{% set os_add_maintenance = meta.get("os_add_maintenance") | default(custom_os_add_maintenance, true) | string | lower == "true" %}
 {% set os_add_masakari = meta.get("os_add_masakari") | default(custom_os_add_masakari, true) | string | lower == "true" %}
 {% set os_add_heat = meta.get("os_add_heat") | default(custom_os_add_heat, true) | string | lower == "true" %}
 {% set os_add_designate = meta.get("os_add_designate") | default(custom_os_add_designate, true) | string | lower == "true" %}
-{% set os_add_magnum = meta.get("os_add_magnum") | default(custom_os_add_magnum, true) | string | lower == "true" %}
+{% set os_add_manila = meta.get("os_add_manila") | default(custom_os_add_manila, true) | string | lower == "true" %}
 {% set os_add_ldap = meta.get("os_add_ldap") | default(custom_os_add_ldap, true) | string | lower == "true" %}
 {% set os_add_images = meta.get("os_add_images") | default(custom_os_add_images, true) | string | lower == "true" %}
-{% set os_add_watcher = meta.get("os_add_watcher") | default(custom_os_add_watcher, true) | string | lower == "true" %}
-{% set os_add_telemetry = meta.get("os_add_telemetry") | default(custom_os_add_telemetry, true) | string | lower == "true" %}
-{% set os_add_manila = meta.get("os_add_manila") | default(custom_os_add_manila, true) | string | lower == "true" %}
-{% set os_add_maintenance = meta.get("os_add_maintenance") | default(custom_os_add_maintenance, true) | string | lower == "true" %}
 {% set os_add_tempest = meta.get("os_add_tempest") | default(custom_os_add_tempest, true) | string | lower == "true" %}
 {% set os_add_cos = meta.get("os_add_cos") | default(custom_os_add_cos, true) | string | lower == "true" %}
-
-{% set os_manifest_b64 = meta.get("os_manifest_b64") %}
 
 {% set juju_ha = meta.get("juju_ha") | default(custom_juju_ha, true) | int %}
 {% set juju_cpu = meta.get("juju_cpu") or custom_juju_cpu %}
@@ -221,29 +223,30 @@
 # ADDON DEPENDENCY CASCADING
 # ==========================================
 
-# 1. Amphora requires TLS
-{% set os_add_tls = True if os_add_amphora else os_add_tls %}
+# 1. Maintenance Mode requires Watcher
+{% set os_add_watcher = True if os_add_maintenance else os_add_watcher %}
 
-# 2. Amphora and Magnum both require Octavia
+# 2. Watcher and COS both require Telemetry
+{% set os_add_telemetry = True if (os_add_watcher or os_add_cos) else os_add_telemetry %}
+
+# 3. Amphora and Magnum both require Octavia
 {% set os_add_octavia = True if (os_add_amphora or os_add_magnum) else os_add_octavia %}
 
-# 3. Octavia requires Barbican
+# 4. Octavia requires Barbican
 {% set os_add_barbican = True if os_add_octavia else os_add_barbican %}
 
-# 4. Barbican requires Vault
+# 5. Amphora requires Vault-backed TLS for CSR signing
+{% set os_add_tls = True if os_add_amphora else os_add_tls %}
+
+# 6. Barbican requires Vault
 {% set os_add_vault = True if os_add_barbican else os_add_vault %}
 
 # ==========================================
 # ENDPOINT FQDN RESOLUTION
 # ==========================================
 
-{% set os_pub_api_hostname = meta.get("os_pub_api_hostname") if meta.get("os_pub_api_hostname") is not none else custom_os_pub_api_hostname %}
 {% set os_pub_api_hostname = custom_os_pub_api_hostname if (os_add_tls and not os_pub_api_hostname) else os_pub_api_hostname %}
-
-{% set os_int_api_hostname = meta.get("os_int_api_hostname") if meta.get("os_int_api_hostname") is not none else custom_os_int_api_hostname %}
 {% set os_int_api_hostname = custom_os_int_api_hostname if (os_add_tls and not os_int_api_hostname) else os_int_api_hostname %}
-
-{% set os_rgw_api_hostname = meta.get("os_rgw_api_hostname") if meta.get("os_rgw_api_hostname") is not none else custom_os_rgw_api_hostname %}
 {% set os_rgw_api_hostname = custom_os_rgw_api_hostname if (os_add_tls and not os_rgw_api_hostname) else os_rgw_api_hostname %}
 
 {% set pub_fqdn = (os_pub_api_hostname ~ '.' ~ (tld if tld else 'maas')) if (os_pub_api_hostname and '.' not in os_pub_api_hostname) else os_pub_api_hostname %}
@@ -2241,17 +2244,14 @@ write_files:
 {% if os_add_vault %}
     echo -e "\n${BYELLOW}-------- Enabling Vault... --------${NC}\n"
     if run_sunbeam "sunbeam enable -m $MANIFEST_FILE vault" "/tmp/sunbeam-vault.log"; then
-        # Init and unseal cleanly using the helper
-        unseal_vault
-        
-        echo "Authorizing Vault..."
-        VAULT_TOKEN=$(awk '/Root token:/{print $3}' "$VAULT_INIT" | tr -d ' ')
-        run_sunbeam "sunbeam vault authorize-charm '$VAULT_TOKEN'"
-        
-        echo "Vault unseal key saved to '$VAULT_INIT' (KEEP THIS SAFE!)"
-        $RUN_AS_LOGIN sunbeam vault status
-        
-        wait_for_app "vault" "openstack"
+        # Init, unseal, and authorize
+        if unseal_vault && VAULT_TOKEN=$(awk '/Root token:/{print $3}' "$VAULT_INIT" | tr -d ' ') && [ -n "$VAULT_TOKEN" ] && run_sunbeam "sunbeam vault authorize-charm '$VAULT_TOKEN'"; then
+            echo "Vault unseal key saved to '$VAULT_INIT' (KEEP THIS SAFE!)"
+            $RUN_AS_LOGIN sunbeam vault status
+            wait_for_app "vault" "openstack"
+        else
+            set_env "STATUS_VAULT" "failed"
+        fi
     fi
 {% endif %}
     
@@ -2301,18 +2301,17 @@ write_files:
                 CERT_B64=$(base64 -w0 "$CERTS_FOLDER/vault.crt")
                 
                 echo "Applying signed Intermediate CA certificates via Sunbeam..."
-                run_sunbeam "echo \"$CERT_B64\" | sunbeam tls vault unit_certs" "/tmp/sunbeam-tls-certs.log"
-                
-                echo "Updating system CA trust store..."
-                cp "$CERTS_FOLDER/sunbeam-ca.crt" /usr/local/share/ca-certificates/sunbeam-ca.crt
-                update-ca-certificates
-                
-                wait_for_app "vault" "openstack"
-                wait_for_app "traefik" "openstack"
-                
-                echo "Updating admin-openrc and injecting CA bundle..."
-                $RUN_AS_LOGIN sunbeam openrc > "/home/{{ sys_user }}/admin-openrc"
-                chown "{{ sys_user }}:{{ sys_user }}" "/home/{{ sys_user }}/admin-openrc"
+                if run_sunbeam "echo \"$CERT_B64\" | sunbeam tls vault unit_certs" "/tmp/sunbeam-tls-certs.log"; then
+                    echo "Updating system CA trust store..."
+                    cp "$CERTS_FOLDER/sunbeam-ca.crt" /usr/local/share/ca-certificates/sunbeam-ca.crt
+                    update-ca-certificates
+                    
+                    if wait_for_app "vault" "openstack" && wait_for_app "traefik" "openstack"; then
+                        echo "Updating admin-openrc and injecting CA bundle..."
+                        $RUN_AS_LOGIN sunbeam openrc > "/home/{{ sys_user }}/admin-openrc"
+                        chown "{{ sys_user }}:{{ sys_user }}" "/home/{{ sys_user }}/admin-openrc"
+                    fi
+                fi
             elif [ -s "$CERTS_FOLDER/vault.crt" ]; then
                 echo "Vault intermediate certificate already signed and applied. Skipping..."
             else
@@ -2323,9 +2322,7 @@ write_files:
     fi
 {% elif os_add_tls %}
     echo -e "\n${BYELLOW}-------- Enabling TLS self-signed for API Endpoints... --------${NC}\n"
-    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE tls self-signed" "/tmp/sunbeam-tls.log"; then
-        wait_for_app "traefik" "openstack"
-        
+    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE tls self-signed" "/tmp/sunbeam-tls.log" && wait_for_app "traefik" "openstack"; then
         echo "Updating admin-openrc and injecting CA bundle..."
         $RUN_AS_LOGIN sunbeam openrc > "/home/{{ sys_user }}/admin-openrc"
         chown "{{ sys_user }}:{{ sys_user }}" "/home/{{ sys_user }}/admin-openrc"
@@ -2361,9 +2358,7 @@ write_files:
         set_env "STATUS_OCTAVIA_AMPHORA" "skipped"
 {% endif %}
     else
-        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE loadbalancer" "/tmp/sunbeam-octavia.log"; then
-            wait_for_app "octavia"
-            
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE loadbalancer" "/tmp/sunbeam-octavia.log" && wait_for_app "octavia"; then
 {% if os_add_amphora %}
             echo -e "\n${BYELLOW}-------- Enabling Amphora Backend... --------${NC}\n"
             
@@ -2397,6 +2392,7 @@ write_files:
                     if [ "$CSR_COUNT" = "0" ] && [ -s "$CERTS_FOLDER/amphora-controller.crt" ] && [ -s "$CERTS_FOLDER/amphora-issuing-ca.crt" ]; then
                         echo -e "Octavia Amphora TLS certificates already signed and configured. Skipping..."
                         rm -f "$CERTS_FOLDER/amphora_csrs.yaml"
+                        wait_for_app "octavia"
                     else
                         # Wait for Vault to generate BOTH Amphora CSRs
                         ATTEMPTS=0
@@ -2458,7 +2454,9 @@ write_files:
                             
                             # Feed the answers into the Sunbeam prompt automatically
                             echo "Providing signed certificates to Octavia..."
-                            run_sunbeam "sunbeam loadbalancer provide_certificates < $CERTS_FOLDER/amphora_answers.txt" "/tmp/sunbeam-amphora-certs.log"
+                            if run_sunbeam "sunbeam loadbalancer provide_certificates < $CERTS_FOLDER/amphora_answers.txt" "/tmp/sunbeam-amphora-certs.log"; then
+                                wait_for_app "octavia"
+                            fi
                         else
                             echo "Expected 2 Amphora CSRs but found '$CSR_COUNT'. Skipping certificate submission to avoid corrupting state..."
                             set_env "STATUS_OCTAVIA_AMPHORA" "failed"
@@ -2469,19 +2467,75 @@ write_files:
                         rm -f "$CERTS_FOLDER/amphora_csrs.yaml"
                         rm -f "$CERTS_FOLDER/amphora_answers.txt"
                     fi
-                    wait_for_app "octavia"
                 fi
             fi
+{% endif %}
+        else
+{% if os_add_amphora %}
+            echo -e "Skipping Amphora because Octavia failed..."
+            set_env "STATUS_OCTAVIA_AMPHORA" "skipped"
 {% endif %}
         fi
     fi
 {% endif %}
     
+{% if os_add_magnum %}
+    echo -e "\n${BYELLOW}-------- Enabling Magnum (Containers as a Service)... --------${NC}\n"
+    
+    # shellcheck source=/dev/null
+    source /etc/repro-env
+    
+    if [ "$STATUS_OCTAVIA" != "succeeded" ]; then
+        echo -e "Skipping Magnum because Octavia failed..."
+        set_env "STATUS_MAGNUM" "skipped"
+    else
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE caas" "/tmp/sunbeam-magnum.log"; then
+            wait_for_app "magnum"
+        fi
+    fi
+{% endif %}
+    
+{% if os_add_telemetry %}
+    echo -e "\n${BYELLOW}-------- Enabling Telemetry (Ceilometer/Aodh)... --------${NC}\n"
+    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE telemetry" "/tmp/sunbeam-telemetry.log"; then
+        wait_for_app "gnocchi" && wait_for_app "ceilometer" && wait_for_app "aodh"
+    fi
+{% endif %}
+    
+{% if os_add_watcher %}
+    echo -e "\n${BYELLOW}-------- Enabling Watcher (Resource Optimization)... --------${NC}\n"
+    
+    # shellcheck source=/dev/null
+    source /etc/repro-env
+    
+    if [ "$STATUS_TELEMETRY" != "succeeded" ]; then
+        echo -e "Skipping Watcher because Telemetry failed..."
+        set_env "STATUS_WATCHER" "skipped"
+    else
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE resource-optimization" "/tmp/sunbeam-watcher.log"; then
+            wait_for_app "watcher"
+        fi
+    fi
+{% endif %}
+    
+{% if os_add_maintenance %}
+    echo -e "\n${BYELLOW}-------- Enabling Maintenance Mode... --------${NC}\n"
+    
+    # shellcheck source=/dev/null
+    source /etc/repro-env
+    
+    if [ "$STATUS_WATCHER" != "succeeded" ]; then
+        echo -e "Skipping Maintenance Mode because Watcher failed..."
+        set_env "STATUS_MAINTENANCE" "skipped"
+    else
+        snap set openstack feature.maintenance=true
+        run_sunbeam "sunbeam enable -m $MANIFEST_FILE maintenance" "/tmp/sunbeam-maintenance.log"
+    fi
+{% endif %}
+    
 {% if os_add_masakari %}
     echo -e "\n${BYELLOW}-------- Enabling Masakari (Instances HA)... --------${NC}\n"
-    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE instance-recovery" "/tmp/sunbeam-masakari.log"; then
-        wait_for_app "masakari"
-        
+    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE instance-recovery" "/tmp/sunbeam-masakari.log" && wait_for_app "masakari"; then
         echo "Applying workaround for MicroOVN bug LP#2147411..."
         $RUN_AS_LOGIN juju exec -m openstack-machines -a openstack-hypervisor -- "sudo snap disconnect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap disconnect openstack-hypervisor:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-network-agents:ovn-chassis microovn:ovn-chassis; sudo snap connect openstack-hypervisor:ovn-chassis microovn:ovn-chassis"
     fi
@@ -2501,17 +2555,11 @@ write_files:
     fi
 {% endif %}
     
-{% if os_add_magnum %}
-    echo -e "\n${BYELLOW}-------- Enabling Magnum (Containers as a Service)... --------${NC}\n"
-    
-    # shellcheck source=/dev/null
-    source /etc/repro-env
-    
-    if [ "$STATUS_OCTAVIA" != "succeeded" ]; then
-        echo -e "Skipping Magnum because Octavia failed..."
-        set_env "STATUS_MAGNUM" "skipped"
-    else
-        run_sunbeam "sunbeam enable -m $MANIFEST_FILE caas" "/tmp/sunbeam-magnum.log"
+{% if os_add_manila %}
+    echo -e "\n${BYELLOW}-------- Enabling Manila (Shared Filesystems)... --------${NC}\n"
+    snap set openstack feature.shared-filesystem=true
+    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE shared-filesystem" "/tmp/sunbeam-manila.log"; then
+        wait_for_app "manila"
     fi
 {% endif %}
     
@@ -2525,36 +2573,27 @@ write_files:
     run_sunbeam "sunbeam enable -m $MANIFEST_FILE images-sync" "/tmp/sunbeam-images.log"
 {% endif %}
     
-{% if os_add_watcher %}
-    echo -e "\n${BYELLOW}-------- Enabling Watcher (Resource Optimization)... --------${NC}\n"
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE resource-optimization" "/tmp/sunbeam-watcher.log"
-{% endif %}
-    
-{% if os_add_telemetry %}
-    echo -e "\n${BYELLOW}-------- Enabling Telemetry (Ceilometer/Aodh)... --------${NC}\n"
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE telemetry" "/tmp/sunbeam-telemetry.log"
-{% endif %}
-    
-{% if os_add_manila %}
-    echo -e "\n${BYELLOW}-------- Enabling Manila (Shared Filesystems)... --------${NC}\n"
-    snap set openstack feature.shared-filesystem=true
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE shared-filesystem" "/tmp/sunbeam-manila.log"
-{% endif %}
-    
-{% if os_add_maintenance %}
-    echo -e "\n${BYELLOW}-------- Enabling Maintenance Mode... --------${NC}\n"
-    snap set openstack feature.maintenance=true
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE maintenance" "/tmp/sunbeam-maintenance.log"
-{% endif %}
-    
 {% if os_add_tempest %}
     echo -e "\n${BYELLOW}-------- Enabling Tempest (Validation)... --------${NC}\n"
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE validation" "/tmp/sunbeam-tempest.log"
+    if run_sunbeam "sunbeam enable -m $MANIFEST_FILE validation" "/tmp/sunbeam-tempest.log"; then
+        wait_for_app "tempest"
+    fi
 {% endif %}
     
 {% if os_add_cos %}
     echo -e "\n${BYELLOW}-------- Enabling Observability Stack (COS)... --------${NC}\n"
-    run_sunbeam "sunbeam enable -m $MANIFEST_FILE observability embedded" "/tmp/sunbeam-cos.log"
+    
+    # shellcheck source=/dev/null
+    source /etc/repro-env
+    
+    if [ "$STATUS_TELEMETRY" != "succeeded" ]; then
+        echo -e "Skipping Observability Stack because Telemetry failed..."
+        set_env "STATUS_COS" "skipped"
+    else
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE observability embedded" "/tmp/sunbeam-cos.log"; then
+            wait_for_model "observability" || set_env "STATUS_COS" "failed"
+        fi
+    fi
 {% endif %}
     
     echo -e "\n${BYELLOW}-------- Listing Enabled Optional Features... --------${NC}\n"
