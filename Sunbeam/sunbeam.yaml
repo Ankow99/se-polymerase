@@ -2358,8 +2358,8 @@ write_files:
         set_env "STATUS_OCTAVIA_AMPHORA" "skipped"
 {% endif %}
     else
-        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE loadbalancer" "/tmp/sunbeam-octavia.log" && wait_for_app "octavia"; then
 {% if os_add_amphora %}
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE loadbalancer" "/tmp/sunbeam-octavia.log" && wait_for_app "octavia"; then
             echo -e "\n${BYELLOW}-------- Enabling Amphora Backend... --------${NC}\n"
             
             # shellcheck source=/dev/null
@@ -2469,13 +2469,15 @@ write_files:
                     fi
                 fi
             fi
-{% endif %}
         else
-{% if os_add_amphora %}
             echo -e "Skipping Amphora because Octavia failed..."
             set_env "STATUS_OCTAVIA_AMPHORA" "skipped"
-{% endif %}
         fi
+{% else %}
+        if run_sunbeam "sunbeam enable -m $MANIFEST_FILE loadbalancer" "/tmp/sunbeam-octavia.log"; then
+            wait_for_app "octavia"
+        fi
+{% endif %}
     fi
 {% endif %}
     
