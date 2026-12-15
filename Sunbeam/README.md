@@ -26,27 +26,27 @@ Uses a two-network bridged topology mapped through MAAS network spaces (`sunspac
 Virtual machines are created via the LXD API, enlisted and commissioned in MAAS using LXD power drivers, and tagged with their corresponding Sunbeam roles (`juju-controller`, `sunbeam`, `control`, `compute`, `storage`, `network`) before `12-sunbeam-bootstrap` and `13-sunbeam-deploy` generate the manifest and build the cluster.
 
 ## Additional Features
-This Transcript supports enabling optional Sunbeam features during step `15-sunbeam-addons`. Enabling certain addons will automatically cascade and activate their prerequisite dependencies (for example, `os_add_amphora` automatically enables `os_add_tls`, `os_add_octavia`, `os_add_barbican`, and `os_add_vault`).
+This Transcript supports enabling optional Sunbeam features during step `15-sunbeam-addons`. Addons are ordered bottom-up so prerequisites are pre-staged cleanly without triggering hidden Sunbeam Terraform cascades (for example, `os_add_amphora` automatically activates `os_add_tls`, `os_add_octavia`, `os_add_barbican`, and `os_add_vault`, while `os_add_maintenance` activates `os_add_watcher` and `os_add_telemetry`).
 
 | Addon Variable | Sunbeam Feature | Description & Sizing Notes |
 | :--- | :--- | :--- |
 | `os_add_vault` | vault | Deploys HashiCorp Vault for secret storage and certificate management. Automatically initializes, unseals, and authorizes the charm |
 | `os_add_tls` | tls | Enables TLS encryption on public, internal, and RGW endpoints. Uses Vault as an intermediate CA if `os_add_vault` is enabled; otherwise falls back to self-signed certificates |
 | `os_add_barbican` | secrets | Deploys OpenStack Barbican for key and secret management. Automatically enables `os_add_vault` |
-| `os_add_octavia` | loadbalancer | Deploys OpenStack Octavia for Load Balancer as a Service (LBaaS). Automatically enables `os_add_barbican` and `os_add_vault` |
+| `os_add_octavia` | loadbalancer | Deploys OpenStack Octavia (OVN provider by default) for Load Balancer as a Service (LBaaS). Automatically enables `os_add_barbican` and `os_add_vault` |
 | `os_add_amphora` | loadbalancer (Amphora backend) | Enables the Octavia Amphora provider along with MicroOVN SDN feature gates and automated Amphora certificate signing. Automatically enables `os_add_octavia`, `os_add_tls`, `os_add_barbican`, and `os_add_vault` |
-| `os_add_masakari` | instance-recovery | Deploys OpenStack Masakari for automated compute instance high availability and recovery. |
+| `os_add_magnum` | caas | Deploys OpenStack Magnum for Container Infrastructure Management (Kubernetes clusters). Automatically enables `os_add_octavia`, `os_add_barbican`, and `os_add_vault` |
+| `os_add_telemetry` | telemetry | Deploys the OpenStack Telemetry and metering stack (Ceilometer, Gnocchi, Aodh, and OpenStack Exporter) |
+| `os_add_watcher` | resource-optimization | Deploys OpenStack Watcher for cluster resource optimization and workload rebalancing. Automatically enables `os_add_telemetry` |
+| `os_add_maintenance` | maintenance | Enables host maintenance mode capabilities (enables the `feature.maintenance` snap gate). Automatically enables `os_add_watcher` and `os_add_telemetry`. *Note:* Live host draining requires `cloud_ha >= 2` |
+| `os_add_masakari` | instance-recovery | Deploys OpenStack Masakari for automated compute instance high availability and recovery. *Note:* Functional VM evacuation requires `cloud_ha >= 2` (`>= 3` for full quorum) |
 | `os_add_heat` | orchestration | Deploys OpenStack Heat for template-based cloud orchestration |
 | `os_add_designate` | dns | Deploys OpenStack Designate for DNS as a Service, configured with `ns1.<tld>.` |
-| `os_add_magnum` | caas | Deploys OpenStack Magnum for Container Infrastructure Management (Kubernetes clusters). Automatically enables `os_add_octavia`, `os_add_barbican`, and `os_add_vault` |
-| `os_add_ldap` | ldap | Enables external LDAP authentication integration for Keystone |
-| `os_add_images` | images-sync | Enables automated Glance cloud image synchronization |
-| `os_add_watcher` | resource-optimization | Deploys OpenStack Watcher for cluster resource optimization and workload rebalancing |
-| `os_add_telemetry` | telemetry | Deploys the OpenStack Telemetry and metering stack (Ceilometer, Gnocchi, and Aodh) |
 | `os_add_manila` | shared-filesystem | Deploys OpenStack Manila for Shared File Systems as a Service (enables the `feature.shared-filesystem` snap gate) |
-| `os_add_maintenance` | maintenance | Enables host maintenance mode capabilities (enables the `feature.maintenance` snap gate) |
+| `os_add_ldap` | ldap | Enables external LDAP authentication integration for Keystone |
+| `os_add_images` | images-sync | Enables automated Glance cloud image synchronization into MicroCeph |
 | `os_add_tempest` | validation | Deploys OpenStack Tempest for automated cloud validation and RefStack testing |
-| `os_add_cos` | observability embedded | Deploys the embedded Canonical Observability Stack (Prometheus, Loki, Grafana, Alertmanager, and Traefik). **Sizing requirement:** Allocate at least `>150GiB` on `cloud_disk` per cloud node |
+| `os_add_cos` | observability embedded | Deploys the embedded Canonical Observability Stack (Prometheus, Loki, Grafana, Alertmanager, and Traefik). Automatically enables `os_add_telemetry`. **Sizing requirement:** Allocate `>= 150GiB` on `cloud_disk` per cloud node |
 
 ## Requirements
 To successfully synthesize this environment, your host machine must meet the following minimum specifications using the *default* topology.
@@ -199,16 +199,16 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 | os_add_barbican | False | Enable Barbican |
 | os_add_octavia | False | Enable Octavia |
 | os_add_amphora | False | Enable Octavia Amphora |
+| os_add_magnum | False | Enable Magnum |
+| os_add_telemetry | False | Enable Ceilometer/Aodh |
+| os_add_watcher | False | Enable Watcher |
+| os_add_maintenance | False | Enable Maintenance Mode |
 | os_add_masakari | False | Enable Masakari |
 | os_add_heat | False | Enable Heat |
 | os_add_designate | False | Enable Designate |
-| os_add_magnum | False | Enable Magnum |
+| os_add_manila | False | Enable Manila |
 | os_add_ldap | False | Enable LDAP |
 | os_add_images | False | Enable Images Sync |
-| os_add_watcher | False | Enable Watcher |
-| os_add_telemetry | False | Enable Ceilometer/Aodh |
-| os_add_manila | False | Enable Manila |
-| os_add_maintenance | False | Enable Maintenance Mode |
 | os_add_tempest | False | Enable Tempest |
 | os_add_cos | False | Enable Observability Stack |
 | maas_cpu | 4 | CPU cores allocated to the MAAS controller |
@@ -232,37 +232,55 @@ When launching this Transcript, `synth` will parse the payload and optionally pr
 ## Testflinger Machine Templates
 Pre-configured YAML templates for Canonical Testflinger bare-metal machines are stored in `Sunbeam/templates/`. Each template file matches the exact name of its target Testflinger host (e.g., `hoodin.yaml` for `hoodin`) and is sized to fit that machine's hardware envelope.
 
-Because Testflinger machines vary significantly in CPU, RAM, and local storage, **larger hosts can run the full addon suite (including COS) in full HA, whereas smaller or disk-constrained hosts only support a subset of addons** without exhausting host RAM or disk space.
+### Standard Addon Baseline & Sizing Guidelines
+
+Default Addon Profile
+- **Enabled Baseline:**<br>
+  Every machine template enables `Vault`, `TLS`, `Barbican`, `Octavia` (OVN), `Masakari`, and `Tempest` (`"True"`) out of the box to provide a production-representative cloud without the deployment time overhead of the full 17-addon suite.
+- **On-Demand Addons:**<br>
+  `Amphora`, `Magnum`, `Telemetry`, `Watcher`, `Maintenance`, `Heat`, `Designate`, `Manila`, `LDAP`, `Images Sync`, and `COS` default to `"False"` and can be toggled to `"True"` whenever a specific reproducer needs them.
+
+Host Sizing & Topology Constraints
+- **Embedded COS (`os_add_cos`):**<br>
+  Requires at least `150 GiB` on `cloud_disk` per Cloud node for Prometheus, Loki, and container image storage. Templates configured with `100 GiB` cloud root disks (`tadrock`, `aitken`, `oogtar`, `tabuu`) do not support embedded COS out of the box.
+- **Full-Suite Memory Headroom:**<br>
+  Any non-COS addon can be enabled individually on every template. Hosts with `125–126 GiB` total RAM (`aitken`, `oogtar`, `megatron`, `optimusprime`) allocate `32 GiB` RAM per Cloud node, which supports the baseline plus targeted extra addons (including COS on `megatron` and `optimusprime`), whereas enabling all 17 addons simultaneously requires `48–64 GiB` per Cloud node.
+- **Multi-Node & Nested Workload Limits:**<br>
+  `Masakari`, `Watcher`, and `Maintenance` deploy cleanly on single-node `tadrock` (`1x` Cloud node), though live VM evacuation and host draining require `2` or more compute nodes. Actively provisioning `Amphora` load balancers or `Magnum` clusters also spawns nested Nova VMs that draw from remaining `cloud_cpu` and `cloud_ram`.
 
 ### Host Capacity & Sizing Notes
 
-| Machine | CPU | RAM | Disk | Template Footprint | Addon Capacity & Notes |
+| Machine | CPU | RAM | Disk | Template Footprint | Max Addon Headroom & Sizing Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `tadrock` | 16 | 62&nbsp;GiB | ~783&nbsp;GiB | 16&nbsp;Cores<br>62&nbsp;GiB&nbsp;RAM<br>240&nbsp;GiB&nbsp;Disk | **Partial (single-node, no COS):** Constrained by 16 cores and 62 GiB RAM; runs a non-HA (`1x` cloud node) topology with core addons and a 100 GiB cloud root disk |
-| `aitken` | 96 | 126&nbsp;GiB | ~822&nbsp;GiB | 48&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>640&nbsp;GiB&nbsp;Disk | **Partial (no COS):** Constrained by 126 GiB RAM and ~822 GiB disk; runs core addons with 100 GiB cloud root disks |
-| `oogtar` | 256 | 126&nbsp;GiB | ~894&nbsp;GiB | 90&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>700&nbsp;GiB&nbsp;Disk | **Partial (no COS):** Constrained by 126 GiB RAM and ~894 GiB disk; lacks disk headroom for COS without shrinking OSDs |
-| `tabuu` | 32 | 251&nbsp;GiB | ~823&nbsp;GiB | 30&nbsp;Cores<br>216&nbsp;GiB&nbsp;RAM<br>700&nbsp;GiB&nbsp;Disk | **Most (14/17, no COS):** High RAM supports most addons, but 32 cores and 100 GiB cloud root disks exclude COS, Masakari, and Designate |
-| `megatron` | 128 | 125&nbsp;GiB | ~3330&nbsp;GiB | 78&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>1630&nbsp;GiB&nbsp;Disk | **Multi-addon + COS:** ~3.3 TB disk supports 200 GiB cloud root disks and COS; omits RAM-heavy addons to fit 125 GiB RAM |
-| `hoodin` | 384 | 250&nbsp;GiB | ~1378&nbsp;GiB | 122&nbsp;Cores<br>224&nbsp;GiB&nbsp;RAM<br>1120&nbsp;GiB&nbsp;Disk | **Full suite (17/17):** High core count and 200 GiB cloud root disks support full HA controllers and all addons, including COS |
-| `rockman` | 128 | 503&nbsp;GiB | ~1380&nbsp;GiB | 88&nbsp;Cores<br>252&nbsp;GiB&nbsp;RAM<br>990&nbsp;GiB&nbsp;Disk | **Full suite (17/17):** 503 GiB RAM supports full HA controllers and all addons, including COS |
-| `buzzar` | 104 | 378&nbsp;GiB | ~2773&nbsp;GiB | 95&nbsp;Cores<br>236&nbsp;GiB&nbsp;RAM<br>2320&nbsp;GiB&nbsp;Disk | **Full suite (17/17):** High RAM and ~2.77 TB disk support full HA controllers, 500 GiB cloud root disks, and all addons |
-| `doubletusk` | 72 | 378&nbsp;GiB | ~878&nbsp;GiB | 64&nbsp;Cores<br>252&nbsp;GiB&nbsp;RAM<br>750&nbsp;GiB&nbsp;Disk | **Full suite (17/17):** High RAM supports full HA controllers and all addons; uses 150 GiB cloud root disks and 1x 50 GiB OSD per node to fit ~878 GiB disk |
-| `gears` | 64 | 252&nbsp;GiB | ~1758&nbsp;GiB | 58&nbsp;Cores<br>204&nbsp;GiB&nbsp;RAM<br>1314&nbsp;GiB&nbsp;Disk | **Full suite (17/17):** ~1.75 TB disk supports full HA controllers, 200 GiB cloud root disks, 3x OSDs per node, and all addons, including COS |
+| `tadrock` | 16 | 62&nbsp;GiB | ~783&nbsp;GiB | 16&nbsp;Cores<br>62&nbsp;GiB&nbsp;RAM<br>240&nbsp;GiB&nbsp;Disk | **No COS (single-node):** `100 GiB` cloud root disk excludes COS; supports all other addons individually, though `1x` cloud node cannot evacuate/drain VMs across hypervisors and `16` cores limit nested guest VMs |
+| `aitken` | 96 | 126&nbsp;GiB | ~822&nbsp;GiB | 48&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>640&nbsp;GiB&nbsp;Disk | **No COS (targeted addons):** `100 GiB` cloud root disks exclude COS; `32 GiB` RAM per cloud node supports targeted extra addons, but lacks RAM headroom for all 16 non-COS addons at once |
+| `oogtar` | 256 | 126&nbsp;GiB | ~894&nbsp;GiB | 90&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>700&nbsp;GiB&nbsp;Disk | **No COS (targeted addons):** `100 GiB` cloud root disks (~894 GiB host disk) exclude COS without shrinking OSDs; `32 GiB` cloud node RAM supports targeted extra addons |
+| `tabuu` | 32 | 251&nbsp;GiB | ~823&nbsp;GiB | 30&nbsp;Cores<br>216&nbsp;GiB&nbsp;RAM<br>700&nbsp;GiB&nbsp;Disk | **No COS (up to 16/17 addons):** `64 GiB` RAM per cloud node supports all non-COS addons simultaneously, but `100 GiB` cloud root disks exclude COS and `8` cores per cloud node slow hook execution under full load |
+| `megatron` | 128 | 125&nbsp;GiB | ~3330&nbsp;GiB | 78&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>1630&nbsp;GiB&nbsp;Disk | **COS-capable (targeted addons + COS):** ~3.3 TB disk and `200 GiB` cloud root disks support COS + Telemetry or targeted extra addons, but `32 GiB` cloud node RAM cannot run all 17 addons simultaneously |
+| `optimusprime` | 144 | 126&nbsp;GiB | ~3519&nbsp;GiB | 90&nbsp;Cores<br>112&nbsp;GiB&nbsp;RAM<br>1630&nbsp;GiB&nbsp;Disk | **COS-capable (targeted addons + COS):** ~3.5 TB disk and `200 GiB` cloud root disks support COS + Telemetry or targeted extra addons, but `32 GiB` cloud node RAM cannot run all 17 addons simultaneously |
+| `hoodin` | 384 | 250&nbsp;GiB | ~1378&nbsp;GiB | 122&nbsp;Cores<br>224&nbsp;GiB&nbsp;RAM<br>1120&nbsp;GiB&nbsp;Disk | **Full suite capable (17/17, incl. COS):** High core count, `60 GiB` cloud node RAM, and `200 GiB` cloud root disks support full HA controllers and all 17 addons simultaneously |
+| `rockman` | 128 | 503&nbsp;GiB | ~1380&nbsp;GiB | 88&nbsp;Cores<br>252&nbsp;GiB&nbsp;RAM<br>990&nbsp;GiB&nbsp;Disk | **Full suite capable (17/17, incl. COS):** `503 GiB` host RAM and `200 GiB` cloud root disks support full HA controllers and all 17 addons simultaneously |
+| `buzzar` | 104 | 378&nbsp;GiB | ~2773&nbsp;GiB | 95&nbsp;Cores<br>236&nbsp;GiB&nbsp;RAM<br>2320&nbsp;GiB&nbsp;Disk | **Full suite capable (17/17, incl. COS):** High RAM and ~2.77 TB disk support full HA controllers, `500 GiB` cloud root disks, and all 17 addons simultaneously |
+| `doubletusk` | 72 | 378&nbsp;GiB | ~878&nbsp;GiB | 64&nbsp;Cores<br>252&nbsp;GiB&nbsp;RAM<br>750&nbsp;GiB&nbsp;Disk | **Full suite capable (17/17, incl. COS):** `64 GiB` cloud node RAM and `150 GiB` cloud root disks support full HA controllers and all 17 addons; uses `1x 50 GiB` OSD per node to fit ~878 GiB host disk |
+| `gears` | 64 | 252&nbsp;GiB | ~1758&nbsp;GiB | 58&nbsp;Cores<br>204&nbsp;GiB&nbsp;RAM<br>1314&nbsp;GiB&nbsp;Disk | **Full suite capable (17/17, incl. COS):** ~1.75 TB disk, `48 GiB` cloud node RAM, and `200 GiB` cloud root disks support full HA controllers, `3x` OSDs per node, and all 17 addons simultaneously |
 
 ### Template Topology & Setup Matrix
 
-| Template | MAAS | Juju | Sunbeam | Cloud Nodes | OSDs / Node | Enabled Addons |
+All machine templates below pre-enable the standard baseline (`Vault`, `TLS`, `Barbican`, `Octavia`, `Masakari`, `Tempest`):
+
+| Template | MAAS | Juju | Sunbeam | Cloud Nodes | OSDs / Node | COS Ready |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `tadrock.yaml` | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>10&nbsp;Cores<br>40&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **1x**<br>50&nbsp;GiB | Vault, TLS, Barbican, Octavia, Masakari, Tempest |
-| `aitken.yaml` | **1x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>4&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>4&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>12&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>40&nbsp;GiB | Vault, Barbican, Octavia, Masakari, Tempest |
-| `oogtar.yaml` | **1x**<br>8&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>22&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | Vault, TLS, Barbican, Octavia, Masakari, Tempest |
-| `tabuu.yaml` | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | All except Masakari, Designate, COS |
-| `megatron.yaml` | **1x**<br>6&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>50&nbsp;GiB&nbsp;Disk | **1x**<br>6&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>6&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **6x**<br>50&nbsp;GiB | Vault, TLS, Barbican, Octavia, Masakari, Tempest, COS |
-| `hoodin.yaml` | **1x**<br>8&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>22&nbsp;Cores<br>60&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | All 17 addons (incl. COS) |
-| `rockman.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **1x**<br>80&nbsp;GiB | All 17 addons (incl. COS) |
-| `buzzar.yaml` | **1x**<br>5&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>5&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>5&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>500&nbsp;GiB&nbsp;Disk | **2x**<br>100&nbsp;GiB | All 17 addons (incl. COS) |
-| `doubletusk.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>16&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>150&nbsp;GiB&nbsp;Disk | **1x**<br>50&nbsp;GiB | All 17 addons (incl. COS) |
-| `gears.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>14&nbsp;Cores<br>48&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **3x**<br>56&nbsp;GiB | All 17 addons (incl. COS) |
+| `tadrock.yaml` | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>10&nbsp;Cores<br>40&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **1x**<br>50&nbsp;GiB | No (`100 GiB` root) |
+| `aitken.yaml` | **1x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>4&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>4&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>12&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>40&nbsp;GiB | No (`100 GiB` root) |
+| `oogtar.yaml` | **1x**<br>8&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>22&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | No (`100 GiB` root) |
+| `tabuu.yaml` | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **1x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>100&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | No (`100 GiB` root) |
+| `megatron.yaml` | **1x**<br>6&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>50&nbsp;GiB&nbsp;Disk | **1x**<br>6&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>6&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **6x**<br>50&nbsp;GiB | Yes (`200 GiB` root) |
+| `optimusprime.yaml` | **1x**<br>8&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>50&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **1x**<br>8&nbsp;Cores<br>4&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>22&nbsp;Cores<br>32&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **6x**<br>50&nbsp;GiB | Yes (`200 GiB` root) |
+| `hoodin.yaml` | **1x**<br>8&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>8&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>22&nbsp;Cores<br>60&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **2x**<br>50&nbsp;GiB | Yes (`200 GiB` root) |
+| `rockman.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>4&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **1x**<br>80&nbsp;GiB | Yes (`200 GiB` root) |
+| `buzzar.yaml` | **1x**<br>5&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>40&nbsp;GiB&nbsp;Disk | **3x**<br>5&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>5&nbsp;Cores<br>6&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>20&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>500&nbsp;GiB&nbsp;Disk | **2x**<br>100&nbsp;GiB | Yes (`500 GiB` root) |
+| `doubletusk.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>20&nbsp;GiB&nbsp;Disk | **3x**<br>16&nbsp;Cores<br>64&nbsp;GiB&nbsp;RAM<br>150&nbsp;GiB&nbsp;Disk | **1x**<br>50&nbsp;GiB | Yes (`150 GiB` root) |
+| `gears.yaml` | **1x**<br>4&nbsp;Cores<br>12&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>2&nbsp;Cores<br>8&nbsp;GiB&nbsp;RAM<br>30&nbsp;GiB&nbsp;Disk | **3x**<br>14&nbsp;Cores<br>48&nbsp;GiB&nbsp;RAM<br>200&nbsp;GiB&nbsp;Disk | **3x**<br>56&nbsp;GiB | Yes (`200 GiB` root) |
 
 To deploy directly on a matching Testflinger machine using its template:
 ```bash

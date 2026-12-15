@@ -21,12 +21,15 @@
 #     mandatory variables that cannot be empty.
 # ==========================================
 
+# --- Lab & Architecture ---
 deploy_id: ""
 lxd_project: ""
 nested_lxd: "false"
 maas_snap: "true"
 update_n_upgrade: "True"
 max_retries: "2"
+
+# --- Auth & System ---
 vm_image: "ubuntu:24.04"
 sys_user: "ubuntu"
 password: "ubuntu"
@@ -34,11 +37,17 @@ pro_token: ""
 hostname: ""
 tld: "sunbeam"
 timezone: "America/New_York"
+
+# --- Channels ---
 lxd_channel: "5.21/stable"
 maas_channel: "3.7/stable"
 sunbeam_channel: "2024.1/stable"
 sunbeam_revision: ""
+
+# --- LXD Settings ---
 lxd_pool: "default"
+
+# --- MAAS Settings ---
 maas_user: "admin"
 maas_password: "admin"
 maas_email: "admin@email.com"
@@ -48,6 +57,8 @@ maas_dns: "8.8.8.8"
 maas_bridge: ""
 maas_cidr: ""
 maas_ip_count: "30"
+
+# --- OpenStack Settings ---
 os_deployment: "sunbeam"
 os_multi_mysql: "False"
 os_run_demo: "True"
@@ -58,34 +69,53 @@ os_int_api_ip_count: "50"
 os_pub_api_hostname: "public"
 os_int_api_hostname: "internal"
 os_rgw_api_hostname: "rgw"
+
+# --- OpenStack Addons ---
+# Auto-enabled prerequisites if left "False":
+#   - os_add_amphora     -> tls, octavia, barbican, vault
+#   - os_add_magnum      -> octavia, barbican, vault
+#   - os_add_octavia     -> barbican, vault
+#   - os_add_barbican    -> vault
+#   - os_add_maintenance -> watcher, telemetry
+#   - os_add_watcher     -> telemetry
+#   - os_add_cos         -> telemetry
 os_add_vault: "False"
 os_add_tls: "False"
 os_add_barbican: "False"
 os_add_octavia: "False"
 os_add_amphora: "False"
+os_add_magnum: "False"
+os_add_telemetry: "False"
+os_add_watcher: "False"
+os_add_maintenance: "False"
 os_add_masakari: "False"
 os_add_heat: "False"
 os_add_designate: "False"
-os_add_magnum: "False"
+os_add_manila: "False"
 os_add_ldap: "False"
 os_add_images: "False"
-os_add_watcher: "False"
-os_add_telemetry: "False"
-os_add_manila: "False"
-os_add_maintenance: "False"
 os_add_tempest: "False"
 os_add_cos: "False"
+
+# --- Hardware Allocation ---
+# MAAS Controller
 maas_cpu: "4"
 maas_ram: "8GiB"
 maas_disk: "30GiB"
+
+# Juju Controllers per node
 juju_ha: "1"
 juju_cpu: "3"
 juju_ram: "6GiB"
 juju_disk: "30GiB"
+
+# Sunbeam Controllers per node
 sunbeam_ha: "1"
 sunbeam_cpu: "3"
 sunbeam_ram: "6GiB"
 sunbeam_disk: "30GiB"
+
+# Cloud Nodes per node
 cloud_ha: "1"
 cloud_cpu: "12"
 cloud_ram: "40GiB"
